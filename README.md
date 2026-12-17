@@ -1,417 +1,163 @@
 # 📚 About MC-Calib-Fusion
 
-**MC-Calib-Fusion** is a multi-camera calibration toolbox based on [MC-Calib](https://github.com/rameau-fr/MC-Calib) by Rameau et al., released under the [MIT License](LICENSE).
+**MC-Calib-Fusion** finds the intrinsics and the relative poses of several cameras from images of ChArUco boards.
+The cameras can be perspective or fisheye, and they don't have to see the same board at the same time.
 
-**MC-Calib** is a generic and robust calibration toolbox for multi-camera systems, described in the following paper:
-
-> 📄 Paper: [MC-Calib: A Generic and Robust Calibration Toolbox for Multi-Camera Systems](docs/MC-Calib.pdf)
+It is a pure Python version of [MC-Calib](https://github.com/rameau-fr/MC-Calib) by Rameau et al. ([paper](docs/MC-Calib.pdf)), released under the [MIT License](LICENSE).
+The C++ version is in the [`legacy`](https://github.com/Neural-Sorcerer/MC-Calib-Fusion/tree/legacy) branch.
 
 ![MC-Calib](docs/illustration.png)
 
+## Quick Start
 
-## Quick Start (After Setup)
-
-```bash
-# 1. Resume container session
-docker start -ai mc-calib-dev
-
-# 2. Move to working directory
-cd build && make -j$(nproc)
-
-# Optional: Add color to the terminal prompt inside the container
-export PS1="\[\e[1;32m\]\u@\h:\w\\$ \[\e[0m\]"
-
-# 3. Run the calibration
-./apps/calibrate/calibrate ../configs/calib_param_gaze_lab_main.yml
-
-# 4. Run post-calibration analysis
-python3 ./python_utils/post_calibration_analysis.py -d ./data/gaze2/
-
-# Optional: Remove a folder
-sudo rm -rf /path/to/your/folder
-```
-
-## MC-Calib Installation Guide
-
-### 📦 Requirements
-
-- C++17 compatible compiler
-- Install [Docker](https://docs.docker.com/engine/install/) on your system
-- Required libraries (included in Docker image):
-  - [Ceres Solver](http://ceres-solver.org/)
-  - [Boost](https://www.boost.org/)
-  - [OpenCV](https://opencv.org/) — supported versions: `4.2.0`, `4.5.5`, `4.10.0`, `4.11.0`
-
-> 🪟 **Windows users**: Please refer to the [Windows installation guide](/docs/Windows.md)
-
----
-
-### 🐳 Docker Setup
-
-#### 1. Pull Prebuilt Images
+You need [conda](https://docs.conda.io/en/latest/miniconda.html). The only libraries are `numpy` and `opencv`.
 
 ```bash
-# Production environment
-docker pull bailool/mc-calib-prod:opencv4110
+# 1. Install
+conda create -n mc-calib python=3.12
+conda activate mc-calib
+pip install -e .
 
-# Development environment
-docker pull bailool/mc-calib-dev:opencv4110
+# 2. Calibrate
+mc-calib calibrate configs/calib_param_gaze_lab_main.yml
 ```
 
-#### 2. Run the Container
+## How It Works
 
-> 💡 Replace `$(pwd)` with your actual project root if not already in the MC-Calib directory.
-
-##### Production Environment
-
-```bash
-docker run -it --rm \
-  --name mc-calib-prod \
-  --hostname max \
-  --workdir /home/MC-Calib \
-  --volume="$(pwd):/home/MC-Calib" \
-  bailool/mc-calib-prod:opencv4110
+```text
+                        Images of all cameras
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│ 1. Detect boards                                                  │
+│ find the ChArUco corners in each image                            │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│ 2. Calibrate intrinsics                                           │
+│ each camera alone: focal length, center, distortion               │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│ 3. Build 3D objects                                               │
+│ boards seen together in one image = one rigid object              │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│ 4. Build camera groups                                            │
+│ cameras that see the same object = one group                      │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│ 5. Join groups                                                    │
+│ cameras without common view are linked by their motion (hand-eye) │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│ 6. Refine groups                                                  │
+│ improve everything together until the projection error is minimal │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  ▼
+                         Results: *.yml files
 ```
 
-##### Development Environment (recommended)
+Two ideas are used in almost every step:
 
-```bash
-docker run -it \
-  --name mc-calib-dev \
-  --hostname max \
-  --workdir /home/MC-Calib \
-  --volume="$(pwd):/home/MC-Calib" \
-  bailool/mc-calib-dev:opencv4110
+- **Link.** If A and B are seen together, we know the pose between them. If B and C are also seen together, we know A-C too.
+  It works in the same way for boards (step 3), cameras (step 4) and groups (step 5).
+- **Refine.** Project the 3D corners to the images with the current calibration, and move all poses until the projected corners are as close as possible to the detected ones.
+
+### Where to find it in the code
+
+Start with [`pipeline.py`](src/mc_calib/pipeline.py), it runs the steps one by one.
+
+```text
+src/mc_calib/
+├── main.py         command line
+├── config.py       reads configs/*.yml
+├── pipeline.py     <- start here: runs the 6 steps and saves the results
+├── steps/          one file per step of the diagram
+├── models/         what we calibrate: board, camera, 3D object, camera group
+├── geometry/       math: poses, projection, PnP, hand-eye, bundle adjustment
+└── files/          reading and writing of images and yml files
 ```
 
-#### 3. Building the Project
+Names of the poses say what they do: `camera_from_board` moves a point from the board to the camera, so `camera_from_board = camera_from_object @ object_from_board`.
 
-Compile the source code inside the Docker container using CMake and Make:
+## Calibration Steps
 
-```bash
-# Step by step compilation
-mkdir build && cd build
-cmake -DCMAKE_BUILD_TYPE=Release ..
-make -j$(nproc)
-
-# Or use one-step compilation
-mkdir build && cd build && cmake -DCMAKE_BUILD_TYPE=Release .. && make -j$(nproc)
-```
-
-#### 4. Quick Start
-
-```bash
-# 0. Load data from the link below and insert into the `data` directory
-/home/MC-Calib/data/Real_Images/Seq04_Converging_vision/
-
-# 1. Modify the config file or use a prebuilt one by this path:
-/home/MC-Calib/configs/calib_param.yml
-
-# 2. Generate your own ChArUco boards
-./apps/create_charuco_boards/generate_charuco ../configs/calib_param.yml
-
-# 3. Run the calibration
-./apps/calibrate/calibrate ../configs/calib_param.yml
-
-# 4. Run post-calibration analysis
-python3 ./python_utils/post_calibration_analysis.py -d ./data/gaze2/
-```
-
-#### 5. Container Management (optional)
-
-```bash
-# Resume container session
-docker start -ai mc-calib-dev
-
-# Move to working directory
-cd build && make -j$(nproc)
-
-# Optional: Add color to the terminal prompt inside the container
-export PS1="\[\e[1;32m\]\u@\h:\w\\$ \[\e[0m\]"
-
-# Optional: Remove a folder
-sudo rm -rf /path/to/your/folder
-
-# Optional:Remove container completely
-docker rm mc-calib-dev
-```
-
-## Repository Usage
-
-### Gaze Data Collection Calibration Steps
-
-1. **Generate ChArUco Boards**
-
-   1.1. Define the board specifications in your configuration file (`calib_param.yml`):
-
-   ```yaml
-   number_board: 2
-   number_x_square: 8
-   number_y_square: 8
-   ```
-
-   1.2 Run the ChArUco board generator:
+1. **Generate and print the boards**
 
    ```bash
-   ./apps/create_charuco_boards/generate_charuco ../configs/calib_param.yml
+   mc-calib create-boards configs/backup/charuco_generate.yml
    ```
 
-2. **Print ChArUco Boards**
+   The images are saved to `charuco_boards/`. A printed board must be perfectly flat, without bends and waves.
 
-   After printing, ensure the board is mounted flat and securely, without any bends, curves, or surface waves.  
-   A perfectly flat board is essential for accurate corner detection and calibration results.
+2. **Collect the images**
 
-3. **Collect Data for Calibration**
-
-   To use MC-Calib effectively, follow these guidelines when preparing your data:
-
-   - **Synchronized Capture**:  
-   All cameras must capture images at the **exact same time**. The toolbox assumes synchronized input from a multi-camera rig.
-
-   - **Global Shutter Recommended**:  
-   MC-Calib is designed and tested with **global shutter cameras**. Using **rolling shutter sensors** may lead to lower calibration accuracy due to motion distortion.
-
-   - **Minimize Motion Blur**:  
-   Ensure that motion blur is limited during capture. Clear, stable frames will significantly improve calibration quality.
-
-   - **Folder Structure**:  
-   Images from each camera are stored in **separate folders** inside `root_path`. The folder names are free, list them in `camera_names` in the configuration file. The same names are used for the cameras in the result files.  
-   Use only latin letters, digits, `_` and `-`, and start with a letter or `_` (`cam_0`, `DMS_sr00123`). The first camera is the reference one.
-
-   - **Image Structure**:  
-   Image names are free too, but images taken **at the same time must have the same name** in all cameras. The extension doesn't matter: `jpg`, `jpeg`, `png`, `bmp`, `jp2`, `tif`, `tiff`.  
-   If a camera has no image for a frame, only this camera is skipped in this frame, and a warning is shown.  
-   Other files (`yml`, `json`, `txt`, ...) and subfolders are ignored.
+   - All cameras must take the images at the **exact same time**.
+   - Use **global shutter** cameras if possible, and avoid motion blur.
+   - Cameras without common view need at least 4 common frames, with different rotations of the boards.
 
    ```text
    dataset/
-      ├── cam_0/
-      │   ├── 00000.png
-      │   └── 00001.png
-      ├── DMS_sr00123/
-      │   ├── 00000.png
-      ... └── 00001.png
+   ├── cam_0/              folder name = camera name
+   │   ├── 00000.png       same name in all cameras = same time
+   │   └── 00001.png
+   └── DMS_sr00123/
+       ├── 00000.png
+       └── 00001.png
    ```
 
-4. **Set Up the Calibration Configuration File**
+   - **Folders**: list them in `camera_names`. Use only latin letters, digits, `_` and `-`, and start with a letter or `_`. The first camera is the origin of all poses.
+   - **Images**: `jpg`, `jpeg`, `png`, `bmp`, `jp2`, `tif`, `tiff`. Other files and subfolders are ignored. If a camera has no image for a frame, only this camera is skipped in this frame.
 
-   Customize the configuration file located at: `configs/calib_param.yml`  
-   Adjust its parameters to match your specific setup.
+3. **Write a config**
 
-5. **Run the Calibration**
+   Copy a config from `configs/` and edit it, each parameter is explained there.
+   Relative paths are relative to **the folder of the config**.
 
-   Execute the calibration process using your configured parameters:
+4. **Run the calibration**
 
    ```bash
-   ./apps/calibrate/calibrate ../configs/calib_param.yml
+   mc-calib calibrate configs/my_config.yml
    ```
 
-6. **Run Post-Calibration Analysis**
+5. **Check the results**
 
-   After calibration, you can analyze results such as reprojection error and pose consistency:
+   Look at the mean reprojection error in the log and at the images in `Reprojection/`: red (projected) dots must be hidden under green (detected) dots.
+   The scripts in `python_utils` draw the cameras and the errors:
 
    ```bash
-   python3 python_utils/post_calibration_analysis.py -d save_path_from_calib_param
+   pip install -e ".[analysis]"
+   python python_utils/post_calibration_analysis.py -d path/to/save_path
    ```
 
-### Configuration File Example
+## Results
 
-You can find premaded configuration files for multi-camera calibration in the `configs/*.yml` directory.
+All files are saved to `save_path`:
 
-To get started quickly:
+| File | What is inside |
+|------|----------------|
+| `calibrated_cameras_data.yml` | **Main result.** For each camera: `camera_matrix`, `distortion_vector`, `distortion_type` (0: perspective, 1: fisheye), image size and `camera_pose_matrix` (4x4, moves a point from this camera to the first camera) |
+| `calibrated_objects_data.yml` | 3D corners of each object. 5xN matrix, rows: x, y, z, board id, corner id |
+| `calibrated_objects_pose_data.yml` | Pose of the object in each camera and frame. 6xN matrix, rows: rotation vector (3), translation (3) |
+| `calibrated_boards_poses_data.yml` | Pose of each detected board in its camera. One line per board: camera, board, frame, 3x3 rotation, translation |
+| `reprojection_error_data.yml` | Reprojection error of each corner, by frame and camera |
+| `detected_keypoints_data.yml` | Detected corners. Write its path to `keypoints_path` to skip the detection next time |
+| `Detection/`, `Reprojection/` | Images with the detected and projected corners |
 
-1. Choose the example that matches your setup.
-2. Duplicate the file.
-3. Edit it with your specific camera and board settings.
+The unit of all distances is the unit of `square_size` in the config.
+
+## Tests
 
 ```bash
-######################################## Boards Parameters ###################################################
-number_x_square: 5         # number of squares in the X direction
-number_y_square: 5         # number of squares the Y direction
-resolution_x: 500          # horizontal resolution in pixel
-resolution_y: 500          # vertical resolution in pixel
-length_square: 0.04        # parameters on the marker (can be kept as it is)
-length_marker: 0.03        # parameters on the marker (can be kept as it is)
-number_board: 3            # number of boards used for calibration (for overlapping camera 1 is enough ...)
-boards_index: []           # leave it empty [] if the board index are ranging from zero to number_board; example of usage boards_index: [5,10 <-- only two board with index 5/10
-square_size: 0.192         # size of each square of the board in cm/mm/whatever you want
-
-############# Boards Parameters for different board size (leave empty if all boards have the same size) #################
-number_x_square_per_board: []
-number_y_square_per_board: []
-square_size_per_board: []
-
-######################################## Camera Parameters ###################################################
-distortion_model: 0         # 0:Brown (perspective) // 1: Kannala (fisheye)
-distortion_per_camera: []   # specify the model per camera, #leave "distortion_per_camera" empty [] if they all follow the same model (make sure that the vector is as long as cameras nb)
-camera_names: ["cam_0", "cam_1"]  # image folders in root_path, also the names of the cameras in the results. The order is the same as in distortion_per_camera
-refine_corner: 1            # activate or deactivate the corner refinement
-min_perc_pts: 0.5           # min percentage of points visible to assume a good detection
-
-cam_params_path: "None"     # file with cameras intrinsics to initialize the intrinsic, write "None" if no initialization available 
-fix_intrinsic: 0            # if 1 then the intrinsic parameters will not be estimated nor refined (initial value needed)
-
-######################################## Images Parameters ###################################################
-root_path: "../data/Synthetic_calibration_image/Scenario_1/Images"
-keypoints_path: "../data/Synthetic_calibration_image/Scenario_1/Images/detected_keypoints_data.yaml" # to save time on keypoint detection
-
-######################################## Optimization Parameters #############################################
-quaternion_averaging: 0     # 0: median (robust to bad detections), 1: quaternion averaging
-ransac_threshold: 10        # RANSAC threshold in pixel (keep it high just to remove strong outliers)
-number_iterations: 1000     # max number of iterations for the non linear refinement
-
-######################################## Hand-eye method #############################################
-he_approach: 0              # 0: bootstrapped he technique, 1: traditional he
-
-######################################## Output Parameters ###################################################
-save_path: "../data/Synthetic_calibration_image/Scenario_1/Images"
-save_detection: 1
-save_reprojection: 1
-board_poses_file_name: "calibrated_boards_poses_data.yml"
-camera_params_file_name: "calibrated_cameras_data.yml"
+pip install -e ".[dev]"
+pytest
 ```
 
-### 📤 Output Explanation
-
-After running the calibration, the toolbox automatically generates six `*.yml` output files.</br>
-Python scripts for reading and processing these files can be found in the `python_utils` directory.</br>
-To help you understand these files, we provide an example using the results from calibrating a hybrid stereo-vision system.
-
-- **Camera parameters:** `calibrated_cameras_data.yml`
-
-   ```bash
-   %YAML:1.0
-   ---
-   nb_camera: 2 
-   cam_0: # all the calibration parameters (intrinsic/extrinsic) for the camera "cam_0" (name from camera_names)
-      camera_matrix: !!opencv-matrix # 3x3 intrinsic matrix
-         rows: 3
-         cols: 3
-         dt: d
-         data: [ 6.9057886528642052e+02, 0., 6.5114341701043156e+02, 0.,
-            6.8919862105007201e+02, 2.6741231181725999e+02, 0., 0., 1. ]
-      distortion_vector: !!opencv-matrix # 1x5 distortion vector (Brown model here)
-         rows: 1
-         cols: 5
-         dt: d
-         data: [ -5.5592652556282401e-02, 1.2691061778374907e-01,
-            -2.4976766901851363e-04, 1.1847248726536302e-03,
-            -6.7785776099559991e-02 ]
-      distortion_type: 0 # type of distortion model (0: perspective, 1: fisheye)
-      camera_group: 0 #Camera group in which this camera belong, if the calibration has been sucessful, all camera should belong to the group 0
-      img_width: 1280 #image size
-      img_height: 512
-      camera_pose_matrix: !!opencv-matrix
-         rows: 4
-         cols: 4
-         dt: d
-         data: [ 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0.,
-            1. ] #4x4 extrinsic matrix (for camera 0, it is the identity because it is the reference)
-   cam_1: # all the calibration parameters (intrinsic/extrinsic) for the camera "cam_1"
-      camera_matrix: !!opencv-matrix # 3x3 intrinsic matrix for camera 1
-         rows: 3
-         cols: 3
-         dt: d
-         data: [ 3.3467577884661034e+02, 0., 6.3270889699552083e+02, 0.,
-            3.3407723815119016e+02, 2.6650518594457941e+02, 0., 0., 1. ]
-      distortion_vector: !!opencv-matrix # 1x4 distortion vector (fisheye model)
-         rows: 1
-         cols: 4
-         dt: d
-         data: [ 1.1763357579105141e-02, -5.1797112353852174e-03,
-            2.6315580610037459e-03, 0. ]
-      distortion_type: 1 # type of distortion model (0: perspective, 1: fisheye)
-      camera_group: 0
-      img_width: 1280
-      img_height: 512
-      camera_pose_matrix: !!opencv-matrix #4x4 extrinsic matrix
-         rows: 4
-         cols: 4
-         dt: d
-         data: [ 9.9999074801577947e-01, 7.7896180494682642e-04,
-            -4.2304965841050025e-03, 1.9839157514973714e+01,
-            -7.9020195036245652e-04, 9.9999616084980592e-01,
-            -2.6559116188004227e-03, 6.1882118248103253e-02,
-            4.2284114888848610e-03, 2.6592299929997965e-03,
-            9.9998752443824268e-01, 1.8600285922272908e+00, 0., 0., 0., 1. ]  #4x4 extrinsic matrix, expressed in camera 0 referencial
-   ```
-
-- **Object 3D structure:** `calibrated_objects_data.yml`
-
-   ```bash
-   %YAML:1.0
-   ---
-   object_0: #object index (if all boards have been seen, a single object should exist)
-      points: !!opencv-matrix #3xn 3D structure of the object
-         rows: 3
-         cols: 16
-         dt: f
-         data: [ 0., 9.14999962e+00, 1.82999992e+01, 2.74499989e+01, 0.,
-            9.14999962e+00, 1.82999992e+01, 2.74499989e+01, 0.,
-            9.14999962e+00, 1.82999992e+01, 2.74499989e+01, 0.,
-            9.14999962e+00, 1.82999992e+01, 2.74499989e+01, 0., 0., 0., 0.,
-            9.14999962e+00, 9.14999962e+00, 9.14999962e+00, 9.14999962e+00,
-            1.82999992e+01, 1.82999992e+01, 1.82999992e+01, 1.82999992e+01,
-            2.74499989e+01, 2.74499989e+01, 2.74499989e+01, 2.74499989e+01,
-            0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0. ]
-   ```
-
-- **Object's poses:** `calibrated_objects_pose_data.yml`
-
-  The file provides the object's pose relative to the reference camera for each frame, where calibration boards are detected.</br>
-  The data is stored as a 6×N array, where each row represents:
-
-  - First 3 values: **Rotation** in Rodrigues angle-axis format (X, Y, Z)
-  - Next 3 values: **Translation vector** (X, Y, Z)
-
-- **Reprojection error log:** `reprojection_error_data.yml`
-
-  This file contains the reprojection error for each detected corner, organized by camera and frame.
-
-- **Pre-detected board corners (Input):** `detected_keypoints_data.yml`
-
-  This file stores keypoints detected from calibration boards in advance, allowing you to reuse them across multiple calibrations without repeating the detection step.
-
-  - **Purpose**:  
-    - Speeds up calibration by skipping keypoint detection from calibration boards.
-
-  - **Usage**:
-    - Automatically generated on the **first run** if it doesn't exist.
-    - Referenced using the `keypoints_path` field in the configuration file.
-    - Useful when running **multiple calibrations on the same data set** to save time.
-
-- **Board Poses (Output)** `calibrated_boards_poses_data.yml`
-
-  This is an output file that contains the poses of the calibration boards.
-
-  - **Purpose**:
-    - Stores the estimated pose of each calibration board relative to the cameras.
-    - Utilize for TV’s display‐board pose calibration.
-
-  - **Format**:
-    - Each pose is a 6-element vector:
-      - First 3 values: **Rotation** in Rodrigues angle-axis format.
-      - Last 3 values: **Translation vector**.
-    - Organized by **camera name**, **board ID**, and **frame ID**.
-    - The image of each frame ID is listed in `detected_keypoints_data.yml` (`frame_idxs` and `frame_paths`).
-
-  - **Usage**:
-    - Controlled by the `board_poses_file_name` field in the configuration file.
-    - If set to `"None"` or left empty, this file will **not** be generated.
-
-## Datasets
-
-The synthetic and real datasets acquired for this paper are freely available via the following links:
-
-- [Real Data](https://drive.google.com/file/d/143jdSi5fxUGj1iEGbTIQPfSqcOyuW-MR/view?usp=sharing)
-- [Synthetic Data](https://drive.google.com/file/d/1CxaXUbO4E9WmaVrYy5aMeRLKmrFB_ARl/view?usp=sharing)
-
-Documentation is available [online](https://codedocs.xyz/rameau-fr/MC-Calib/).</br>
-To generate local documentation, follow [the instructions](/docs/Documentation.md).
-
-## Contribution
-
-Please follow `docs/contributing.rst` when introducing changes.
+The tests with rendered images are skipped until you put the folder `Blender_Images` from the [synthetic data](https://drive.google.com/file/d/1CxaXUbO4E9WmaVrYy5aMeRLKmrFB_ARl/view?usp=sharing) to `data/`.
+There is also [real data](https://drive.google.com/file/d/143jdSi5fxUGj1iEGbTIQPfSqcOyuW-MR/view?usp=sharing) from the authors of the paper.
 
 ## Citation
 

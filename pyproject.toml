@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mc-calib"
+version = "1.0.0"
+description = "Calibration of multi-camera systems with ChArUco boards"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "numpy>=1.24",  # OpenCV 4.14 moves the ChArUco corners by half a pixel, see OPENCV_CORNER_SHIFT in step_1_detect_boards.py
+    "opencv-python-headless>=4.10,<4.13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+analysis = ["matplotlib", "pyyaml", "tqdm"]  # for the scripts in python_utils
+
+[project.scripts]
+mc-calib = "mc_calib.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]

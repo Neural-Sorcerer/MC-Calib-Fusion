@@ -1,6 +1,8 @@
-import yaml
+import argparse
 import json
-import os
+from pathlib import Path
+
+import yaml
 
 # Define a custom constructor for !!opencv-matrix
 def opencv_matrix_constructor(loader, node):
@@ -57,13 +59,8 @@ def convert_yaml_to_json(yaml_path, json_path):
         print(f"Error converting file: {e}")
 
 if __name__ == "__main__":
-    yaml_file = "/home/max/DELTAX_PROJECTS/PROJECTS/Gaze_Tracking/3D-Sensing-Team/MC-Calib/data/gaze_v4_2025-12-30/calibrated_cameras_data.yml"
-    json_file = "/home/max/DELTAX_PROJECTS/PROJECTS/Gaze_Tracking/3D-Sensing-Team/MC-Calib/data/gaze_v4_2025-12-30/calibrated_cameras_data.json"
-    
-    if not os.path.exists(yaml_file):
-         # invalid path, let's try searching or relative path if absolute fails, but I'm using absolute from previous context
-         print(f"Warning: {yaml_file} does not exist. Checking other locations...")
-         # Fallback logic if needed, but I'm fairly sure of the path from finding it earlier.
-         pass
-         
-    convert_yaml_to_json(yaml_file, json_file)
+    parser = argparse.ArgumentParser(description="Convert a calibration result from YAML to JSON")
+    parser.add_argument("yaml_file", type=Path, help="Path to calibrated_cameras_data.yml")
+    parser.add_argument("-o", "--output", type=Path, help="Path to the JSON file (default: next to the YAML file)")
+    args = parser.parse_args()
+    convert_yaml_to_json(args.yaml_file, args.output or args.yaml_file.with_suffix(".json"))

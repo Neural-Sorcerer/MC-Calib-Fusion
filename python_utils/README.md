@@ -1,4 +1,5 @@
-MC-Calib comes with several utility scripts to investigate camera calibration results
+MC-Calib comes with several utility scripts to investigate camera calibration results.
+Install their libraries from the root of the repository: `pip install -e ".[analysis]"`
 
 
 - `compute_pose_error_vs_gt.py`
@@ -80,5 +81,11 @@ MC-Calib comes with several utility scripts to investigate camera calibration re
 - single script `post_calibration_analysis.py` combines all previous scripts:
 
     ```bash
-    python3 post_calibration_analysis.py -d /home/MC-Calib/data/Blender_Images/Scenario_1/Results/ /home/MC-Calib/data/Blender_Images/Scenario_2/Results/ /home/MC-Calib/data/Blender_Images/Scenario_3/Results/ /home/MC-Calib/data/Blender_Images/Scenario_4/Results/ /home/MC-Calib/data/Blender_Images/Scenario_5/Results/
+    python post_calibration_analysis.py -d path/to/save_path_1 path/to/save_path_2
+    ```
+
+- convert the results to JSON `convert_calibration_to_json.py`
+
+    ```bash
+    python convert_calibration_to_json.py path/to/calibrated_cameras_data.yml
     ```

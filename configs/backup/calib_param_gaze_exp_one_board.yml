@@ -23,7 +23,7 @@ cam_params_path: "None"  # initial intrinsics, "None" to estimate them from imag
 fix_intrinsic: 0         # 0: refine intrinsics, 1: keep them fixed
 
 ######################################## Images ########################################
-root_path: "../data/ti_camera/images/"
+root_path: "../../data/ti_camera/images/"
 keypoints_path: "None"   # path to detected_keypoints_data.yml to skip the detection
 min_perc_pts: 0.2        # min share of board corners visible to accept a detection
 refine_corner: 1         # 1: subpixel corner refinement
@@ -35,7 +35,7 @@ quaternion_averaging: 1  # initial rotations. 0: median (robust to bad detection
 he_approach: 0           # hand-eye method for cameras without common view. 0: bootstrapped, 1: traditional
 
 ######################################## Output ########################################
-save_path: "../data/gaze/"
+save_path: "../../data/gaze/"
 board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
 save_detection: 1        # save images with detected corners
 save_reprojection: 1     # save images with reprojected corners
