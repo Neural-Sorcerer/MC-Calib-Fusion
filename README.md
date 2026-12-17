@@ -4,6 +4,8 @@
 
 > 📄 Paper: [MC-Calib: A Generic and Robust Calibration Toolbox for Multi-Camera Systems](docs/MC-Calib.pdf)
 
+Based on [MC-Calib](https://github.com/rameau-fr/MC-Calib) by Rameau et al., released under the [MIT License](LICENSE).
+
 ![MC-Calib](docs/illustration.png)
 
 
