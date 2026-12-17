@@ -1,0 +1,41 @@
+%YAML:1.0
+
+######################################## Boards ########################################
+number_board: 1          # number of boards used for calibration
+number_x_square: 7       # squares in the X direction
+number_y_square: 7       # squares in the Y direction
+square_size: 100         # real size of one square. Its unit is the unit of all results (100 -> mm)
+length_square: 0.04      # only the ratio length_marker / length_square matters (0.75 here)
+length_marker: 0.03
+boards_index: [0]        # [] -> boards 0 .. number_board-1, or only the listed boards, for example [5, 10]
+
+# Only for boards of different size: fill all three lists (one value per board) or leave all empty
+number_x_square_per_board: []
+number_y_square_per_board: []
+square_size_per_board: []
+
+######################################## Cameras ########################################
+# Image folders in root_path, also the names of the cameras in the results. The first camera is the origin
+camera_names: ["Cam_001"]
+distortion_per_camera: []  # [] -> distortion_model for all cameras, or one value per camera in the order of camera_names
+distortion_model: 1      # 0: Brown (perspective), 1: Kannala (fisheye)
+cam_params_path: "None"  # initial intrinsics, "None" to estimate them from images
+fix_intrinsic: 0         # 0: refine intrinsics, 1: keep them fixed
+
+######################################## Images ########################################
+root_path: "../data/ti_camera/images/"
+keypoints_path: "None"   # path to detected_keypoints_data.yml to skip the detection
+min_perc_pts: 0.2        # min share of board corners visible to accept a detection
+refine_corner: 1         # 1: subpixel corner refinement
+
+######################################## Optimization ########################################
+ransac_threshold: 10     # pixels, only removes strong outliers
+number_iterations: 1000  # max iterations of RANSAC and of the non-linear refinement
+quaternion_averaging: 1  # initial rotations. 0: median (robust to bad detections), 1: quaternion averaging
+he_approach: 0           # hand-eye method for cameras without common view. 0: bootstrapped, 1: traditional
+
+######################################## Output ########################################
+save_path: "../data/gaze/"
+board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
+save_detection: 1        # save images with detected corners
+save_reprojection: 1     # save images with reprojected corners
