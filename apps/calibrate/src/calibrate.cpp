@@ -96,7 +96,12 @@ int main(int argc, char *argv[]) {
   }
 
   auto start = std::chrono::high_resolution_clock::now();
-  runCalibrationWorkflow(config_path);
+  try {
+    runCalibrationWorkflow(config_path);
+  } catch (const std::exception &e) {
+    LOG_FATAL << e.what();
+    return -1;
+  }
   auto stop = std::chrono::high_resolution_clock::now();
   auto duration =
       std::chrono::duration_cast<std::chrono::seconds>(stop - start);

@@ -173,19 +173,22 @@ docker rm mc-calib-dev
    Ensure that motion blur is limited during capture. Clear, stable frames will significantly improve calibration quality.
 
    - **Folder Structure**:  
-   Images from each camera should be stored in **separate folders** named with a common prefix and a 3-digit index (starting from `001`), for example `Cam_001`, `Cam_002`.
+   Images from each camera are stored in **separate folders** inside `root_path`. The folder names are free, list them in `camera_names` in the configuration file. The same names are used for the cameras in the result files.  
+   Use only latin letters, digits, `_` and `-`, and start with a letter or `_` (`cam_0`, `DMS_sr00123`). The first camera is the reference one.
 
    - **Image Structure**:  
-   Images at `Cam_001`, `Cam_002` should be stored with 6-digit index (starting from `000000`), for example `000000.png`, `000001.png`.
+   Image names are free too, but images taken **at the same time must have the same name** in all cameras. The extension doesn't matter: `jpg`, `jpeg`, `png`, `bmp`, `jp2`, `tif`, `tiff`.  
+   If a camera has no image for a frame, only this camera is skipped in this frame, and a warning is shown.  
+   Other files (`yml`, `json`, `txt`, ...) and subfolders are ignored.
 
    ```text
    dataset/
-      ├── Cam_001/
-      │   ├── 000000.png
-      │   └── 000001.png
-      ├── Cam_002/
-      │   ├── 000000.png
-      ... └── 000001.png
+      ├── cam_0/
+      │   ├── 00000.png
+      │   └── 00001.png
+      ├── DMS_sr00123/
+      │   ├── 00000.png
+      ... └── 00001.png
    ```
 
 4. **Set Up the Calibration Configuration File**
@@ -239,7 +242,7 @@ square_size_per_board: []
 ######################################## Camera Parameters ###################################################
 distortion_model: 0         # 0:Brown (perspective) // 1: Kannala (fisheye)
 distortion_per_camera: []   # specify the model per camera, #leave "distortion_per_camera" empty [] if they all follow the same model (make sure that the vector is as long as cameras nb)
-number_camera: 2            # number of cameras in the rig to calibrate
+camera_names: ["cam_0", "cam_1"]  # image folders in root_path, also the names of the cameras in the results. The order is the same as in distortion_per_camera
 refine_corner: 1            # activate or deactivate the corner refinement
 min_perc_pts: 0.5           # min percentage of points visible to assume a good detection
 
@@ -248,11 +251,10 @@ fix_intrinsic: 0            # if 1 then the intrinsic parameters will not be est
 
 ######################################## Images Parameters ###################################################
 root_path: "../data/Synthetic_calibration_image/Scenario_1/Images"
-cam_prefix: "Cam_"
 keypoints_path: "../data/Synthetic_calibration_image/Scenario_1/Images/detected_keypoints_data.yaml" # to save time on keypoint detection
 
 ######################################## Optimization Parameters #############################################
-quaternion_averaging: 1     # use Quaternion Averaging or median for average rotation
+quaternion_averaging: 0     # 0: median (robust to bad detections), 1: quaternion averaging
 ransac_threshold: 10        # RANSAC threshold in pixel (keep it high just to remove strong outliers)
 number_iterations: 1000     # max number of iterations for the non linear refinement
 
@@ -263,7 +265,6 @@ he_approach: 0              # 0: bootstrapped he technique, 1: traditional he
 save_path: "../data/Synthetic_calibration_image/Scenario_1/Images"
 save_detection: 1
 save_reprojection: 1
-camera_board_poses_index: [-1,-1]  # [cameraID, boardID], -1 means all IDs
 board_poses_file_name: "calibrated_boards_poses_data.yml"
 camera_params_file_name: "calibrated_cameras_data.yml"
 ```
@@ -280,7 +281,7 @@ To help you understand these files, we provide an example using the results from
    %YAML:1.0
    ---
    nb_camera: 2 
-   camera_0: # all the calibration parameters (intrinsic/extrinsic) for the camera 0
+   cam_0: # all the calibration parameters (intrinsic/extrinsic) for the camera "cam_0" (name from camera_names)
       camera_matrix: !!opencv-matrix # 3x3 intrinsic matrix
          rows: 3
          cols: 3
@@ -304,7 +305,7 @@ To help you understand these files, we provide an example using the results from
          dt: d
          data: [ 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0.,
             1. ] #4x4 extrinsic matrix (for camera 0, it is the identity because it is the reference)
-   camera_1: # all the calibration parameters (intrinsic/extrinsic) for the camera 1
+   cam_1: # all the calibration parameters (intrinsic/extrinsic) for the camera "cam_1"
       camera_matrix: !!opencv-matrix # 3x3 intrinsic matrix for camera 1
          rows: 3
          cols: 3
@@ -389,15 +390,12 @@ To help you understand these files, we provide an example using the results from
     - Each pose is a 6-element vector:
       - First 3 values: **Rotation** in Rodrigues angle-axis format.
       - Last 3 values: **Translation vector**.
-    - Organized by **camera ID**, **board ID**, and **frame ID**.
+    - Organized by **camera name**, **board ID**, and **frame ID**.
+    - The image of each frame ID is listed in `detected_keypoints_data.yml` (`frame_idxs` and `frame_paths`).
 
   - **Usage**:
     - Controlled by the `board_poses_file_name` field in the configuration file.
     - If set to `"None"` or left empty, this file will **not** be generated.
-    - To save specific board poses use filter `camera_board_poses_index: [cameraID, boardID]` with options:
-      - `[]` or `[-1,-1]` to save all poses
-      - `[2,1]` to save poses from `cameraID=2`, `boardID=1`
-      - `[1,-1]` to save poses from `cameraID=1`, where `-1` show that for all boardIDs.
 
 ## Datasets
 

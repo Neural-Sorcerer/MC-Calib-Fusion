@@ -1,8 +1,139 @@
 #include "utilities.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <numeric>
+#include <regex>
+#include <set>
+#include <stdexcept>
+
+#include "logger.h"
 
 namespace McCalib {
+
+namespace {
+
+/**
+ * @brief List the images of one camera (subfolders are not searched)
+ *
+ * @param camera_dir folder with the images of the camera
+ *
+ * @return image name without extension -> image path
+ */
+std::map<std::string, std::filesystem::path>
+listImages(const std::filesystem::path &camera_dir) {
+  static const std::set<std::string> allowed_exts = {
+      ".jpg", ".jpeg", ".png", ".bmp", ".jp2", ".tif", ".tiff"};
+
+  if (!std::filesystem::is_directory(camera_dir)) {
+    throw std::runtime_error("Camera folder doesn't exist: " +
+                             camera_dir.string());
+  }
+
+  std::map<std::string, std::filesystem::path> images;
+  for (const auto &entry : std::filesystem::directory_iterator(camera_dir)) {
+    const std::filesystem::path &path = entry.path();
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
+    if (!entry.is_regular_file() || allowed_exts.count(ext) == 0)
+      continue;
+
+    const auto [it, is_new] = images.emplace(path.stem().string(), path);
+    if (!is_new) {
+      throw std::runtime_error("Two images with the same name: " +
+                               it->second.string() + " and " + path.string());
+    }
+  }
+
+  if (images.empty())
+    throw std::runtime_error("No images in " + camera_dir.string());
+  return images;
+}
+
+} // namespace
+
+/**
+ * @brief Check that the camera names can be used as folder names and YAML keys
+ *
+ * @param camera_names names from the "camera_names" list of the config
+ */
+void checkCameraNames(const std::vector<std::string> &camera_names) {
+  if (camera_names.empty()) {
+    throw std::runtime_error(
+        "\"camera_names\" is missing or empty in the config. It replaces "
+        "\"number_camera\" and \"cam_prefix\", for example: "
+        "camera_names: [\"cam_0\", \"cam_1\"]");
+  }
+
+  // cv::FileStorage rejects any other key
+  static const std::regex allowed_name("[A-Za-z_][A-Za-z0-9_-]*");
+  std::set<std::string> unique_names;
+  for (const std::string &name : camera_names) {
+    if (!std::regex_match(name, allowed_name)) {
+      throw std::runtime_error(
+          "Invalid camera name \"" + name +
+          "\": use only latin letters, digits, '_' and '-', and start with a "
+          "letter or '_'");
+    }
+    if (!unique_names.insert(name).second)
+      throw std::runtime_error("Duplicate camera name \"" + name + "\"");
+  }
+}
+
+/**
+ * @brief Match the images of all cameras by name (without extension)
+ *
+ * Images with the same name are one frame. The frame index is the position of
+ * the name in the sorted list of all names. If a camera has no image for a
+ * frame, only this camera is skipped in this frame.
+ *
+ * @param camera_dirs image folder of each camera
+ *
+ * @return for each camera: frame index -> image path
+ */
+std::vector<std::map<int, std::filesystem::path>>
+matchFramesByName(const std::vector<std::filesystem::path> &camera_dirs) {
+  std::vector<std::map<std::string, std::filesystem::path>> images;
+  std::map<std::string, int> nb_cams_per_frame;
+  for (const auto &camera_dir : camera_dirs) {
+    images.push_back(listImages(camera_dir));
+    for (const auto &[name, path] : images.back())
+      ++nb_cams_per_frame[name];
+  }
+
+  std::vector<std::map<int, std::filesystem::path>> frames(camera_dirs.size());
+  for (std::size_t cam = 0; cam < camera_dirs.size(); ++cam) {
+    constexpr std::size_t max_listed = 10;
+    std::size_t nb_missing = 0;
+    std::string missing_names;
+    bool has_shared_frame = false;
+    int frame_idx = 0;
+    for (const auto &[name, nb_cams] : nb_cams_per_frame) {
+      const auto it = images[cam].find(name);
+      if (it != images[cam].end()) {
+        frames[cam][frame_idx] = it->second;
+        has_shared_frame |= nb_cams > 1;
+      } else if (++nb_missing <= max_listed) {
+        missing_names += " " + name;
+      }
+      ++frame_idx;
+    }
+
+    if (camera_dirs.size() > 1 && !has_shared_frame) {
+      throw std::runtime_error("No image in " + camera_dirs[cam].string() +
+                               " has the same name as an image of another "
+                               "camera");
+    }
+    if (nb_missing > 0) {
+      LOG_WARNING << camera_dirs[cam] << " has no image for " << nb_missing
+                  << " of " << nb_cams_per_frame.size()
+                  << " frames, the camera is skipped in them:" << missing_names
+                  << (nb_missing > max_listed ? " ..." : "");
+    }
+  }
+  return frames;
+}
 
 std::filesystem::path convertStrToPath(const std::string &item_name) {
   const std::filesystem::path path(item_name);

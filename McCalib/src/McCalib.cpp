@@ -39,10 +39,9 @@ Calibration::Calibration(const std::filesystem::path &config_path) {
   }
   fs.open(config_path, cv::FileStorage::READ);
 
-  int nb_camera;
-  fs["number_camera"] >> nb_camera;
-  assert(nb_camera > 0);
-  nb_camera_ = static_cast<unsigned int>(nb_camera);
+  fs["camera_names"] >> camera_names_;
+  checkCameraNames(camera_names_);
+  nb_camera_ = camera_names_.size();
 
   int nb_board;
   fs["number_board"] >> nb_board;
@@ -54,8 +53,7 @@ Calibration::Calibration(const std::filesystem::path &config_path) {
   fs["number_x_square"] >> nb_x_square;
   fs["number_y_square"] >> nb_y_square;
   root_path_ = convertStrToPath(fs["root_path"]);
-  fs["cam_prefix"] >> cam_prefix_;
-  fs["quaternion_averaging:"] >> quaternion_averaging_;
+  fs["quaternion_averaging"] >> quaternion_averaging_;
   fs["ransac_threshold"] >> ransac_thresh_;
   fs["number_iterations"] >> nb_iterations_;
   fs["distortion_model"] >> distortion_model;
@@ -63,7 +61,6 @@ Calibration::Calibration(const std::filesystem::path &config_path) {
   fs["boards_index"] >> boards_index;
   fs["length_square"] >> length_square;
   fs["length_marker"] >> length_marker;
-  fs["camera_board_poses_index"] >> camera_board_poses_index_;
   save_path_ = convertStrToPath(fs["save_path"]);
   board_poses_file_name_ = convertStrToPath(fs["board_poses_file_name"]);
   camera_params_file_name_ = convertStrToPath(fs["camera_params_file_name"]);
@@ -78,14 +75,6 @@ Calibration::Calibration(const std::filesystem::path &config_path) {
   fs["resolution_y_per_board"] >> resolution_y_per_board_;
   fs["he_approach"] >> he_approach_;
   fs["fix_intrinsic"] >> fix_intrinsic_;
-
-  // Read rigidity check parameters if they exist in the config file
-  if (!fs["enable_rigidity_check"].empty()) {
-    fs["enable_rigidity_check"] >> enable_rigidity_check_;
-  }
-  if (!fs["rigidity_threshold"].empty()) {
-    fs["rigidity_threshold"] >> rigidity_threshold_;
-  }
 
   fs.release(); // close the input file
 
@@ -107,23 +96,27 @@ Calibration::Calibration(const std::filesystem::path &config_path) {
            << "   Refined Corners : " << refine_corner_
            << "   Distortion mode : " << distortion_model;
 
-  LOG_INFO << "Rigidity check enabled: " << (enable_rigidity_check_ ? "Yes" : "No")
-           << "   Rigidity threshold: " << rigidity_threshold_ << " meters";
-
   // check if the save dir exist and create it if it does not
-  if (!std::filesystem::exists(save_path_) && save_path_.has_filename()) {
+  if (!save_path_.empty()) {
     std::filesystem::create_directories(save_path_);
   }
 
   // prepare the distortion type per camera
   if (distortion_per_camera.size() == 0)
     distortion_per_camera.assign(nb_camera_, distortion_model);
+  if (distortion_per_camera.size() != nb_camera_) {
+    throw std::runtime_error(
+        "\"distortion_per_camera\" has " +
+        std::to_string(distortion_per_camera.size()) +
+        " values, but \"camera_names\" has " + std::to_string(nb_camera_));
+  }
 
   // Initialize Cameras
   for (std::size_t i = 0; i < nb_camera_; i++) {
     std::shared_ptr<Camera> new_cam =
         std::make_shared<Camera>(i, distortion_per_camera[i]);
     cams_[i] = new_cam;
+    LOG_INFO << "Camera " << i << " : " << camera_names_[i];
   }
 
   // Prepare the charuco patterns
@@ -152,34 +145,15 @@ Calibration::Calibration(const std::filesystem::path &config_path) {
  * @brief Detect boards on images with all cameras
  */
 void Calibration::detectBoards() {
-  const std::unordered_set<cv::String> allowed_exts = {"jpg",  "png", "bmp",
-                                                       "jpeg", "jp2", "tiff"};
+  std::vector<std::filesystem::path> camera_dirs;
+  for (const std::string &camera_name : camera_names_)
+    camera_dirs.push_back(root_path_ / camera_name);
+  const auto frames_per_camera = matchFramesByName(camera_dirs);
 
   // iterate through the cameras
   for (std::size_t cam = 0; cam < nb_camera_; cam++) {
-    // prepare the folder's name
-    std::stringstream ss;
-    ss << std::setw(3) << std::setfill('0') << cam + 1;
-    const std::string cam_nb = ss.str();
-    const std::filesystem::path cam_path = root_path_ / (cam_prefix_ + cam_nb);
-    LOG_INFO << "Extraction camera " << cam_nb;
-
-    // iterate through the images for corner extraction
-    std::vector<cv::String> fn;
-    cv::glob(cam_path / "*.*", fn, true);
-
-    // filter based on allowed extensions
-    std::vector<cv::String> fn_filtered;
-    for (const cv::String &cur_path : fn) {
-      std::size_t ext_idx = cur_path.find_last_of(".");
-      cv::String cur_ext = cur_path.substr(ext_idx + 1);
-      if (allowed_exts.find(cur_ext) != allowed_exts.end()) {
-        fn_filtered.push_back(cur_path);
-      }
-    }
-    fn = fn_filtered;
-
-    detectBoardsWithCamera(fn, cam);
+    LOG_INFO << "Extraction camera " << camera_names_[cam];
+    detectBoardsWithCamera(frames_per_camera[cam], cam);
   }
 }
 
@@ -189,7 +163,11 @@ void Calibration::loadDetectedKeypoints() {
   LOG_INFO << "Loading keypoints from " << keypoints_path_;
   for (unsigned int cam_idx = 0u; cam_idx < nb_camera_; ++cam_idx) {
     // extract camera matrix and distortion coefficients from the file
-    cv::FileNode data_per_camera = fs["camera_" + std::to_string(cam_idx)];
+    cv::FileNode data_per_camera = fs[camera_names_[cam_idx]];
+    if (data_per_camera.empty()) {
+      throw std::runtime_error("Camera \"" + camera_names_[cam_idx] +
+                               "\" not found in " + keypoints_path_.string());
+    }
 
     int img_cols;
     int img_rows;
@@ -237,38 +215,38 @@ void Calibration::boardExtraction() {
   } else {
     detectBoards();
   }
+  if (board_observations_.empty())
+    throw std::runtime_error("No boards detected by any camera");
 }
 
 /**
  * @brief Detect boards in images with a camera
  *
- * @param fn images paths
+ * @param frames frame index -> image path
  * @param cam_idx camera index which acquire the frame
  */
-void Calibration::detectBoardsWithCamera(const std::vector<cv::String> &fn,
-                                         const int cam_idx) {
+void Calibration::detectBoardsWithCamera(
+    const std::map<int, std::filesystem::path> &frames, const int cam_idx) {
   const unsigned int num_threads = std::thread::hardware_concurrency();
   boost::asio::thread_pool pool(num_threads);
   LOG_INFO << "Number of threads for board detection :: " << num_threads;
 
-  std::size_t num_frames = fn.size();
-  if (num_frames > 0u) {
-    cv::Mat image = cv::imread(fn[0]);
+  if (!frames.empty()) {
+    const std::string first_image_path = frames.begin()->second.string();
+    cv::Mat image = cv::imread(first_image_path);
     if (image.empty()) {
-      LOG_ERROR << "Could not read the image :: " << fn[0];
-      assert((!image.empty()) && "Calibration cannot be done");
+      throw std::runtime_error("Could not read the image " + first_image_path);
     }
     cams_[cam_idx]->im_cols_ = image.cols;
     cams_[cam_idx]->im_rows_ = image.rows;
   }
-  for (std::size_t frame_idx = 0u; frame_idx < num_frames; ++frame_idx) {
+  for (const auto &[frame_idx, frame_path] : frames) {
     LOG_DEBUG << "Frame index :: " << frame_idx;
 
     // detect the checkerboard on this image
-    const std::string frame_path = fn[frame_idx];
     boost::asio::post(pool,
                       std::bind(&Calibration::detectBoardsInImageWithCamera,
-                                this, frame_path, cam_idx, frame_idx));
+                                this, frame_path.string(), cam_idx, frame_idx));
     // displayBoards(currentIm, cam, frameind); // Display frame
   }
   pool.join();
@@ -398,7 +376,7 @@ void Calibration::saveCamerasParams() {
     for (const auto &it_cam : cur_cam_group->cameras_) {
       std::shared_ptr<Camera> cur_cam = it_cam.second.lock();
       if (cur_cam) {
-        fs << "camera_" + std::to_string(cur_cam->cam_idx_);
+        fs << camera_names_[cur_cam->cam_idx_];
         cv::Mat cam_matrix;
         cv::Mat distortion_vector;
         cur_cam->getIntrinsics(cam_matrix, distortion_vector);
@@ -415,6 +393,16 @@ void Calibration::saveCamerasParams() {
     }
 
     fs.release();
+  }
+
+  // Only the first camera group is saved
+  for (const auto &it : cams_) {
+    if (cam_group_.empty() ||
+        cam_group_.begin()->second->cameras_.count(it.first) == 0) {
+      LOG_WARNING << "Camera " << camera_names_[it.first]
+                  << " is not in the results: it could not be linked to the "
+                     "first camera group";
+    }
   }
 }
 
@@ -507,43 +495,19 @@ void Calibration::saveBoardPoses() {
     return;
   }
 
-  // Create output directory if it doesn't exist
-  std::filesystem::create_directories(root_path_);
-
   // Open file for writing
-  std::ofstream file(root_path_ / board_poses_file_name_);
+  std::ofstream file(save_path_ / board_poses_file_name_);
   if (!file.is_open()) {
     LOG_ERROR << "Failed to open file for writing board poses";
     return;
   }
 
   // Write header
-  file << "# CameraID BoardID FrameID Rotation(3x3) Translation(3x1)\n";
+  file << "# CameraName BoardID FrameID Rotation(3x3) Translation(3x1)\n";
 
   // Iterate through board observations
   for (const auto& [key, obs] : board_observations_) {
     if (!obs->valid_) continue;
-
-    // Check if we should save this camera-board pair
-    if (!camera_board_poses_index_.empty()) {
-      bool should_save = false;
-      for (size_t i = 0; i < camera_board_poses_index_.size(); i += 2) {
-        if (i + 1 >= camera_board_poses_index_.size()) break;
-        
-        int cam_id = camera_board_poses_index_[i];
-        int board_id = camera_board_poses_index_[i + 1];
-        
-        // Check if this observation matches the filter criteria
-        bool cam_match = (cam_id == -1) || (obs->camera_id_ == cam_id);
-        bool board_match = (board_id == -1) || (obs->board_id_ == board_id);
-        
-        if (cam_match && board_match) {
-          should_save = true;
-          break;
-        }
-      }
-      if (!should_save) continue;
-    }
 
     // Get rotation and translation vectors
     cv::Mat rvec, tvec;
@@ -554,7 +518,7 @@ void Calibration::saveBoardPoses() {
     cv::Rodrigues(rvec, R);
 
     // Write data
-    file << obs->camera_id_ << " "
+    file << camera_names_[obs->camera_id_] << " "
          << obs->board_id_ << " "
          << obs->frame_id_ << " ";
     
@@ -572,7 +536,7 @@ void Calibration::saveBoardPoses() {
   }
 
   file.close();
-  LOG_INFO << "Board poses saved to " << (root_path_ / board_poses_file_name_);
+  LOG_INFO << "Board poses saved to " << (save_path_ / board_poses_file_name_);
 }
 
 /**
@@ -591,7 +555,7 @@ void Calibration::saveDetectedKeypoints() const {
   fs << "nb_camera" << static_cast<int>(cams_.size());
   for (const auto &it_cam : cams_) {
     const int cam_idx = it_cam.second->cam_idx_;
-    fs << "camera_" + std::to_string(cam_idx) << "{";
+    fs << camera_names_[cam_idx] << "{";
 
     const int image_cols = it_cam.second->im_cols_;
     const int image_rows = it_cam.second->im_rows_;
@@ -760,9 +724,8 @@ void Calibration::initializeCalibrationAllCam() {
                                    cam_params_path_.has_filename() &&
                                    cam_params_path_.extension() == ".yml";
     if (!is_file_available) {
-      LOG_FATAL << "Camera parameters path '" << cam_params_path_
-                << "' doesn't exist.";
-      return;
+      throw std::runtime_error("Camera parameters path '" +
+                               cam_params_path_.string() + "' doesn't exist.");
     }
     fs.open(cam_params_path_, cv::FileStorage::READ);
 
@@ -770,7 +733,12 @@ void Calibration::initializeCalibrationAllCam() {
 
     for (const auto &it : cams_) {
       // extract camera matrix and distortion coefficients from the file
-      cv::FileNode loaded_cam_params = fs["camera_" + std::to_string(it.first)];
+      cv::FileNode loaded_cam_params = fs[camera_names_[it.first]];
+      if (loaded_cam_params.empty()) {
+        throw std::runtime_error("Camera \"" + camera_names_[it.first] +
+                                 "\" not found in " +
+                                 cam_params_path_.string());
+      }
 
       cv::Mat camera_matrix;
       cv::Mat distortion_coeffs;
@@ -916,84 +884,6 @@ void Calibration::initInterTransform(
 }
 
 /**
- * @brief Check if a pair of boards are rigidly connected
- *
- * This function checks if the relative transformation between two boards
- * is consistent across multiple observations. If the transformation is
- * consistent (within the threshold), the boards are considered rigidly connected.
- *
- * @param board_pair_idx pair of board indices
- * @param poses vector of relative poses between the boards
- * @return true if the boards are rigidly connected, false otherwise
- */
-bool Calibration::checkBoardPairRigidity(const std::pair<int, int>& board_pair_idx,
-                                         const std::vector<cv::Mat>& poses) {
-  if (poses.size() < 2) {
-    // Not enough observations to determine rigidity
-    return true;
-  }
-
-  // Extract translation and rotation from each pose
-  std::vector<cv::Vec3d> translations;
-  std::vector<cv::Vec3d> rotations;
-  translations.reserve(poses.size());
-  rotations.reserve(poses.size());
-
-  for (const auto& pose : poses) {
-    cv::Mat R, T;
-    Proj2RT(pose, R, T);
-
-    // Store translation
-    translations.emplace_back(T.at<double>(0), T.at<double>(1), T.at<double>(2));
-
-    // Store rotation vector
-    rotations.emplace_back(R.at<double>(0), R.at<double>(1), R.at<double>(2));
-  }
-
-  // Calculate variance of translations
-  cv::Vec3d mean_translation(0, 0, 0);
-  for (const auto& t : translations) {
-    mean_translation += t;
-  }
-  mean_translation = mean_translation * (1.0 / translations.size());
-
-  double translation_variance = 0.0;
-  for (const auto& t : translations) {
-    cv::Vec3d diff = t - mean_translation;
-    translation_variance += diff.dot(diff);
-  }
-  translation_variance /= translations.size();
-
-  // Calculate variance of rotations
-  cv::Vec3d mean_rotation(0, 0, 0);
-  for (const auto& r : rotations) {
-    mean_rotation += r;
-  }
-  mean_rotation = mean_rotation * (1.0 / rotations.size());
-
-  double rotation_variance = 0.0;
-  for (const auto& r : rotations) {
-    cv::Vec3d diff = r - mean_rotation;
-    rotation_variance += diff.dot(diff);
-  }
-  rotation_variance /= rotations.size();
-
-  // Check if the variance is below the threshold
-  const double translation_threshold = rigidity_threshold_ * rigidity_threshold_; // squared threshold
-  const double rotation_threshold = 0.01; // approximately 0.1 radians squared
-
-  bool is_rigid = (translation_variance < translation_threshold) &&
-                  (rotation_variance < rotation_threshold);
-
-  LOG_DEBUG << "Board pair (" << board_pair_idx.first << ", " << board_pair_idx.second
-            << ") - Translation variance: " << translation_variance
-            << ", Rotation variance: " << rotation_variance
-            << ", Is rigid: " << (is_rigid ? "Yes" : "No");
-
-  return is_rigid;
-}
-
-/**
  * @brief Initialize the graph with the poses between boards
  *
  */
@@ -1011,15 +901,8 @@ void Calibration::initInterBoardsGraph() {
   for (const auto &it : board_pose_pairs_) {
     const std::pair<int, int> &board_pair_idx = it.first;
     const std::vector<cv::Mat> &board_poses_temp = it.second;
-
-    // Only add an edge if rigidity check is disabled or the boards are rigidly connected
-    if (!enable_rigidity_check_ || checkBoardPairRigidity(board_pair_idx, board_poses_temp)) {
-      covis_boards_graph_.addEdge(board_pair_idx.first, board_pair_idx.second,
-                                  ((double)1 / board_poses_temp.size()));
-    } else {
-      LOG_INFO << "Boards " << board_pair_idx.first << " and " << board_pair_idx.second
-               << " are not rigidly connected. Not adding edge to graph.";
-    }
+    covis_boards_graph_.addEdge(board_pair_idx.first, board_pair_idx.second,
+                                ((double)1 / board_poses_temp.size()));
   }
 }
 
@@ -2072,10 +1955,7 @@ void Calibration::refineAllCameraGroupAndObjects() {
 void Calibration::saveReprojectionImages(const int cam_id) {
   // Prepare the path to save the images
   const std::filesystem::path path_root = save_path_ / "Reprojection";
-  std::stringstream ss;
-  ss << std::setw(3) << std::setfill('0') << cam_id;
-  const std::string cam_folder = ss.str();
-  const std::filesystem::path path_save = path_root / cam_folder;
+  const std::filesystem::path path_save = path_root / camera_names_[cam_id];
 
   // check if the file exist and create it if it does not
   if (!std::filesystem::exists(path_root) && path_root.has_filename()) {
@@ -2167,9 +2047,7 @@ void Calibration::saveReprojectionImages(const int cam_id) {
       // cv::waitKey(1);
 
       // Save image
-      std::stringstream ss1;
-      ss1 << std::setw(6) << std::setfill('0') << it_frame.second->frame_idx_;
-      const std::string image_name = ss1.str() + ".jpg";
+      const std::string image_name = im_path.stem().string() + ".jpg";
       cv::imwrite(path_save / image_name, image);
     }
   }
@@ -2191,10 +2069,7 @@ void Calibration::saveReprojectionImagesAllCam() {
 void Calibration::saveDetectionImages(const int cam_id) {
   // Prepare the path to save the images
   const std::filesystem::path path_root = save_path_ / "Detection";
-  std::stringstream ss;
-  ss << std::setw(3) << std::setfill('0') << cam_id;
-  std::string cam_folder = ss.str();
-  const std::filesystem::path path_save = path_root / cam_folder;
+  const std::filesystem::path path_save = path_root / camera_names_[cam_id];
 
   // check if the file exist and create it if it does not
   if (!std::filesystem::exists(path_root) && path_root.has_filename()) {
@@ -2253,9 +2128,7 @@ void Calibration::saveDetectionImages(const int cam_id) {
       // cv::waitKey(1);
 
       // Save image
-      std::stringstream ss1;
-      ss1 << std::setw(6) << std::setfill('0') << it_frame.second->frame_idx_;
-      std::string image_name = ss1.str() + ".jpg";
+      const std::string image_name = im_path.stem().string() + ".jpg";
       cv::imwrite(path_save / image_name, image);
     }
   }
@@ -2458,7 +2331,7 @@ void Calibration::saveReprojectionErrorToFile() {
     for (const auto &it_frame : cur_cam_group->frames_) {
       std::shared_ptr<Frame> it_frame_ptr = it_frame.second.lock();
       if (it_frame_ptr) {
-        cv::Mat camera_list;
+        std::vector<std::string> camera_list;
         fs << "frame_" + std::to_string(it_frame_ptr->frame_idx_);
         fs << "{";
         frame_list.push_back(it_frame_ptr->frame_idx_);
@@ -2488,8 +2361,8 @@ void Calibration::saveReprojectionErrorToFile() {
                 const std::vector<int> &obj_pts_idx = it_obj3d_ptr->pts_id_;
                 const std::vector<cv::Point2f> &obj_pts_2d =
                     it_obj3d_ptr->pts_2d_;
-                camera_list.push_back(current_cam_id);
-                fs << "camera_" + std::to_string(current_cam_id);
+                camera_list.push_back(camera_names_[current_cam_id]);
+                fs << camera_names_[current_cam_id];
                 fs << "{";
 
                 // compute the reprojection error

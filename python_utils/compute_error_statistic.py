@@ -1,7 +1,7 @@
 import argparse
 import random
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 import cv2
 import matplotlib.pyplot as plt
@@ -48,31 +48,26 @@ def compute_error_statistic(save_dir: Path, reprojection_error_data_path: Path) 
     frame_list = fs.getNode(camera_group_id).getNode("frame_list").mat()
     list_mean_error: List[float] = []
     list_color = []
+    camera_idxs: Dict[str, int] = {}
     list_mean_error_frame: List[float] = []
     for i in range(frame_list.shape[0]):
         frame_id = "frame_" + str(frame_list[i][0])
-        camera_list = fs.getNode(camera_group_id).getNode(frame_id).getNode("camera_list").mat()
+        frame_node = fs.getNode(camera_group_id).getNode(frame_id)
+        camera_list = [key for key in frame_node.keys() if key != "camera_list"]
         errors_current_frame = []
 
-        for j in range(camera_list.shape[0]):
-            camera_id = "camera_" + str(camera_list[j][0])
-            error_pts = (
-                fs.getNode(camera_group_id)
-                .getNode(frame_id)
-                .getNode(camera_id)
-                .getNode("error_list")
-                .mat()
-            )
+        for camera_id in camera_list:
+            error_pts = frame_node.getNode(camera_id).getNode("error_list").mat()
             mean_err = float(np.mean(np.squeeze(error_pts)))
             list_mean_error.append(mean_err)
-            list_color.append(camera_color[camera_list[j][0]])
+            list_color.append(camera_color[camera_idxs.setdefault(camera_id, len(camera_idxs))])
             errors_current_frame.append(mean_err)
 
         list_mean_error_frame.append(float(np.mean(errors_current_frame)))
         # after each frame include empty value for display
         for _ in range(5):
             list_mean_error.append(0.0)
-            list_color.append(camera_color[camera_list[0][0]])
+            list_color.append(camera_color[camera_idxs[camera_list[0]]])
 
     visualize_and_save_results(list_mean_error_frame, save_dir)
 

@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from display_calib_cameras import add_camera_to_subplot
-from utils import axis_equal_3d
+from utils import axis_equal_3d, read_camera_names
 
 
 def display_cam_obj_pose(save_dir: Path,
@@ -16,19 +16,18 @@ def display_cam_obj_pose(save_dir: Path,
                          calib_object_pose_data: Path) -> None:
     # open and display the calibrated camera system
     fs = cv2.FileStorage(str(calib_cameras_data), cv2.FILE_STORAGE_READ)
-    num_cameras = int(fs.getNode("nb_camera").real())
+    camera_names = read_camera_names(fs)
     
     fig = plt.figure()
     ax = fig.add_subplot(projection="3d")
     ax.set_title("Calibration Result")
     
-    for cam_idx in range(num_cameras):
-        cam_name = "camera_" + str(cam_idx)
+    for cam_name in camera_names:
         cam_pose = fs.getNode(cam_name).getNode("camera_pose_matrix").mat()
         cam_trans = np.asarray([cam_pose[0:3, 3]]).T
         cam_rot = cam_pose[0:3, 0:3]
         add_camera_to_subplot(ax, cam_rot, cam_trans, cam_size=0.1, cam_edge=1)
-        # print(f"\nCamera {cam_idx}:\n{cam_pose}")
+        # print(f"\n{cam_name}:\n{cam_pose}")
 
     # open the 3D object
     fs = cv2.FileStorage(str(calib_object_data), cv2.FILE_STORAGE_READ)

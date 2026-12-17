@@ -13,6 +13,10 @@ std::filesystem::path convertStrToPath(const std::string &item_name);
 std::vector<std::filesystem::path>
 convertVecStrToVecPath(const std::vector<std::string> &input);
 
+void checkCameraNames(const std::vector<std::string> &camera_names);
+std::vector<std::map<int, std::filesystem::path>>
+matchFramesByName(const std::vector<std::filesystem::path> &camera_dirs);
+
 #if (defined(CV_VERSION_MAJOR) && CV_VERSION_MAJOR <= 4 &&                     \
      defined(CV_VERSION_MINOR) && CV_VERSION_MINOR < 7)
 

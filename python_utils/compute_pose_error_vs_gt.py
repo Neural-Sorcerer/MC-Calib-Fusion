@@ -8,7 +8,7 @@ import numpy as np
 from matplotlib.axes import Axes
 
 from display_calib_cameras import add_camera_to_subplot
-from utils import axis_equal_3d
+from utils import axis_equal_3d, read_camera_names
 
 
 def compute_errors(
@@ -89,13 +89,12 @@ def read_est_results(
     cam_color: List[float],
 ) -> Tuple[List[np.ndarray], List[np.ndarray], List[np.ndarray], int]:
     fs = cv2.FileStorage(str(calibrated_cameras_data), cv2.FILE_STORAGE_READ)
-    num_est_cameras = int(fs.getNode("nb_camera").real())
+    camera_names = read_camera_names(fs)
 
     estimated_rot_matrices: List[np.ndarray] = []
     estimated_trans_matrices: List[np.ndarray] = []
     estimated_intrinsic_matrices: List[np.ndarray] = []
-    for i in range(num_est_cameras):
-        cam_id = "camera_" + str(i)
+    for cam_id in camera_names:
         cam_mat: np.ndarray = fs.getNode(cam_id).getNode("camera_matrix").mat()
         cam_pose: np.ndarray = fs.getNode(cam_id).getNode("camera_pose_matrix").mat()
         mat_trans = np.asarray([cam_pose[0:3, 3]]).T
@@ -110,7 +109,7 @@ def read_est_results(
         estimated_rot_matrices,
         estimated_trans_matrices,
         estimated_intrinsic_matrices,
-        num_est_cameras,
+        len(camera_names),
     )
 
 

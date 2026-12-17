@@ -1,5 +1,15 @@
+from typing import List
+
+import cv2
 import numpy as np
 from matplotlib.axes import Axes
+
+
+def read_camera_names(fs: cv2.FileStorage) -> List[str]:
+    # every top-level node with intrinsics is a camera, whatever its name is
+    root = fs.root()
+    nodes = {key: root.getNode(key) for key in root.keys()}
+    return [key for key, node in nodes.items() if node.isMap() and "camera_matrix" in node.keys()]
 
 
 def axis_equal_3d(ax: Axes) -> None:

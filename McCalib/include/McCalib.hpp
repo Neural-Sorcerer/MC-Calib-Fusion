@@ -56,7 +56,8 @@ public:
 
   // images path
   std::filesystem::path root_path_;
-  std::string cam_prefix_;
+  std::vector<std::string> camera_names_; // folder name of each camera, also
+                                          // used as its name in the results
 
   // intput/output path
   std::filesystem::path cam_params_path_; // path to precalibrated cameras intrinsics
@@ -69,7 +70,6 @@ public:
   // various boards size parameters
   std::vector<int> number_x_square_per_board_, number_y_square_per_board_;
   std::vector<int> resolution_x_per_board_, resolution_y_per_board_;
-  std::vector<int> camera_board_poses_index_;  // index of the camera and board to save the poses
   std::vector<double> square_size_per_board_;
 
   // parameters corner refinement
@@ -87,10 +87,6 @@ public:
 
   // fix intrinsic parameters
   int fix_intrinsic_ = 0;
-
-  // rigidity check parameters
-  float rigidity_threshold_ = 0.05f; // threshold for rigidity check (in meters)
-  bool enable_rigidity_check_ = true; // enable/disable rigidity check
 
   // Data structures
   std::map<int, std::shared_ptr<BoardObs>>
@@ -169,7 +165,7 @@ public:
   void loadDetectedKeypoints();
   void detectBoards(); // detect the boards in all images with all cameras
   void detectBoardsWithCamera(
-      const std::vector<cv::String> &fn,
+      const std::map<int, std::filesystem::path> &frames,
       const int cam);       // detect the boards in all images with a camera
   void saveCamerasParams(); // Save all cameras params
   void save3DObj();         // Save 3D objects
@@ -250,10 +246,6 @@ public:
   void saveDetectionImages(const int cam_id);
   void saveDetectionImagesAllCam();
   void saveReprojectionErrorToFile();
-
-  // Rigidity check functions
-  bool checkBoardPairRigidity(const std::pair<int, int>& board_pair_idx,
-                              const std::vector<cv::Mat>& poses);
 
 private:
   void detectBoardsInImageWithCamera(

@@ -52,7 +52,7 @@ Mounts a volume from the host machine to the docker container. `$(PWD)` refers t
 - `--volume=”PATH_TO_DATA:/home/MC-Calib/data”` : 
 Another volume mapping. This line maps the necessary data in our Windows directory to the Docker directory specified above. It is recommended that the docker directory address is not changed.
 
-However, it is important to set the appropriate `PATH_TO_DATA` to a correct directory that actually contains the images data that the user intends to calibrate with. While the location of the images are completely given as user’s freedom, the images are required to be contained in a certain prefixed directory within the chosen location. Depending on how many cameras we have, we separate each camera’s images into different subdirectories named `Cam_001`, `Cam_002`, and so forth. The prefix (`Cam_`) is essential.
+However, it is important to set the appropriate `PATH_TO_DATA` to a correct directory that actually contains the images data that the user intends to calibrate with. While the location of the images are completely given as user’s freedom, each camera’s images must be in a separate subdirectory within the chosen location, for example `Cam_001`, `Cam_002`, and so forth. The names of the subdirectories are listed in `camera_names` in the configuration file.
 
 For example, if we choose to save our images in `D:\project\calibration\test\images` for 2 cameras, we create two subdirectories as follows:
 
