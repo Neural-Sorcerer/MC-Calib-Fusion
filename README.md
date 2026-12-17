@@ -1,10 +1,10 @@
-# 📚 About MC-Calib
+# 📚 About MC-Calib-Fusion
+
+**MC-Calib-Fusion** is a multi-camera calibration toolbox based on [MC-Calib](https://github.com/rameau-fr/MC-Calib) by Rameau et al., released under the [MIT License](LICENSE).
 
 **MC-Calib** is a generic and robust calibration toolbox for multi-camera systems, described in the following paper:
 
 > 📄 Paper: [MC-Calib: A Generic and Robust Calibration Toolbox for Multi-Camera Systems](docs/MC-Calib.pdf)
-
-Based on [MC-Calib](https://github.com/rameau-fr/MC-Calib) by Rameau et al., released under the [MIT License](LICENSE).
 
 ![MC-Calib](docs/illustration.png)
 
