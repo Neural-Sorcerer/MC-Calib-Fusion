@@ -45,7 +45,7 @@ def detect_boards(data: CalibrationData) -> None:
     """
     keypoints_path = data.config.keypoints_path
     if keypoints_path is not None and keypoints_path.is_file():
-        log.info("Loading detected corners from %s", keypoints_path)
+        log.info("Loading detected corners from %s", keypoints_path.resolve())
         load_keypoints(data, keypoints_path)
     else:
         _detect_in_images(data)
@@ -66,7 +66,7 @@ def _detect_in_images(data: CalibrationData) -> None:
             results = pool.map(lambda frame: _detect_in_image(data, camera.camera_id, *frame), frames.items())
             observations = [observation for image_result in results for observation in image_result]
         data.observations += observations
-        log.info("%s: %d boards in %d images", camera.name, len(observations), len(frames))
+        log.info("%-10s %3d boards in %d images", camera.name, len(observations), len(frames))
 
 
 def _detect_in_image(data: CalibrationData, camera_id: int, frame_id: int, path: Path) -> list[BoardObservation]:

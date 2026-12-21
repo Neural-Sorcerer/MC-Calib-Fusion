@@ -74,6 +74,7 @@ Start with [`pipeline.py`](src/mc_calib/pipeline.py), it runs the steps one by o
 src/mc_calib/
 ├── main.py         command line
 ├── config.py       reads configs/*.yml
+├── console.py      colors and layout of the log
 ├── pipeline.py     <- start here: runs the 6 steps and saves the results
 ├── steps/          one file per step of the diagram
 ├── models/         what we calibrate: board, camera, 3D object, camera group

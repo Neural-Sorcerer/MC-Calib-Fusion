@@ -51,7 +51,7 @@ def build_objects(data: CalibrationData) -> None:
     linked_boards = link_by_relative_poses(visible_boards, relative_poses, data.config.quaternion_averaging)
     data.objects = {i: Object3D(i, board_poses) for i, board_poses in enumerate(linked_boards)}
     for obj in data.objects.values():
-        log.info("Object %d: boards %s", obj.object_id, list(obj.board_poses))
+        log.info("Object %d: boards %s", obj.object_id, ", ".join(map(str, obj.board_poses)))
 
     _refine_objects(data)
 

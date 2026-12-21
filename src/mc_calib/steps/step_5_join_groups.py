@@ -41,6 +41,10 @@ def join_groups(data: CalibrationData) -> None:
     Args:
         data: Calibration data after step 4
     """
+    if len(data.objects) == 1 and len(data.groups) == 1:
+        log.info("Nothing to join: all boards are in one object and all cameras are in one group")
+        return
+
     if _join_objects(data):
         refine_groups(data, refine_intrinsics=False)
 

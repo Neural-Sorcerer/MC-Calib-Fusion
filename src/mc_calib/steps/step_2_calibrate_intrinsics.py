@@ -44,7 +44,7 @@ def calibrate_intrinsics(data: CalibrationData) -> None:
         data: Calibration data after step 1
     """
     if data.config.cam_params_path is not None:
-        log.info("Loading initial intrinsics from %s", data.config.cam_params_path)
+        log.info("Loading initial intrinsics from %s", data.config.cam_params_path.resolve())
         load_intrinsics(data, data.config.cam_params_path)
 
     located_boards = []
@@ -66,7 +66,7 @@ def calibrate_intrinsics(data: CalibrationData) -> None:
         if not data.config.fix_intrinsic and observations:
             _refine_camera(data, camera, observations)
 
-        log.info("%s: fx %.2f, fy %.2f, cx %.2f, cy %.2f", camera.name, *camera.intrinsics[:4])
+        log.info("%-10s fx %8.2f   fy %8.2f   cx %8.2f   cy %8.2f", camera.name, *camera.intrinsics[:4])
         located_boards += observations
     data.observations = located_boards
 

@@ -15,6 +15,7 @@ from pathlib import Path
 
 # === Local ===
 from mc_calib.config import CalibrationConfig
+from mc_calib.console import setup_console
 from mc_calib.errors import CalibrationError
 from mc_calib.files.board_images import save_board_images
 from mc_calib.pipeline import Calibration
@@ -32,6 +33,7 @@ def main() -> None:
 
     calibrate = commands.add_parser("calibrate", help="Calibrate the cameras")
     calibrate.add_argument("config", type=Path, help="Path to the YAML config")
+    calibrate.add_argument("-v", "--verbose", action="store_true", help="Show the details of each optimization")
 
     create_boards = commands.add_parser("create-boards", help="Generate the ChArUco boards for printing")
     create_boards.add_argument("config", type=Path, help="Path to the YAML config")
@@ -43,7 +45,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+    setup_console(verbose=getattr(args, "verbose", False))
     try:
         if args.command == "calibrate":
             Calibration(CalibrationConfig.load(args.config)).run()

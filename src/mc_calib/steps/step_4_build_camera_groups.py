@@ -51,7 +51,7 @@ def build_camera_groups(data: CalibrationData) -> None:
         for i, poses in enumerate(linked_cameras)
     }
     for group in data.groups.values():
-        log.info("Group %d: %s", group.group_id, [data.cameras[i].name for i in group.camera_poses])
+        log.info("Group %d: %s", group.group_id, ", ".join(data.cameras[i].name for i in group.camera_poses))
 
     locate_objects_in_groups(data)
     refine_groups(data, refine_intrinsics=False)

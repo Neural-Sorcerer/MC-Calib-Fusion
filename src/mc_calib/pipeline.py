@@ -33,8 +33,12 @@ from __future__ import annotations
 import logging
 import time
 
+# === Third-Party Libraries ===
+import numpy as np
+
 # === Local ===
 from mc_calib.config import CalibrationConfig
+from mc_calib.console import RESULT, SEPARATOR, TITLE
 from mc_calib.files.result_images import save_detection_images, save_reprojection_images
 from mc_calib.files.results import (
     save_board_poses,
@@ -76,38 +80,59 @@ class Calibration:
         Run all steps and save the results to `save_path` of the config.
 
         Returns:
-            Mean reprojection error in pixels
+            Mean reprojection error in pixels. Each object in each image has the same weight
         """
         start = time.perf_counter()
         self.config.save_path.mkdir(parents=True, exist_ok=True)
 
-        log.info("--- Step 1/6: detect boards ---")
+        log.log(TITLE, "Step 1/6: Detect boards")
         detect_boards(self.data)
         save_keypoints(self.data, self.config.save_path / "detected_keypoints_data.yml")
 
-        log.info("--- Step 2/6: calibrate intrinsics ---")
+        log.log(TITLE, "Step 2/6: Calibrate intrinsics")
         calibrate_intrinsics(self.data)
 
-        log.info("--- Step 3/6: build 3D objects ---")
+        log.log(TITLE, "Step 3/6: Build 3D objects")
         build_objects(self.data)
 
-        log.info("--- Step 4/6: build camera groups ---")
+        log.log(TITLE, "Step 4/6: Build camera groups")
         build_camera_groups(self.data)
 
-        log.info("--- Step 5/6: join groups ---")
+        log.log(TITLE, "Step 5/6: Join groups")
         join_groups(self.data)
 
-        log.info("--- Step 6/6: refine everything ---")
+        log.log(TITLE, "Step 6/6: Refine groups")
+        log.info("Refining all poses%s", "" if self.config.fix_intrinsic else " and intrinsics")
         refine_groups(self.data, refine_intrinsics=not self.config.fix_intrinsic)
 
-        mean_error = self._save_results()
-        log.info("Results are in %s", self.config.save_path)
-        log.info("Mean reprojection error: %.4f px", mean_error)
-        log.info("Calibration took %.1f s", time.perf_counter() - start)
+        log.info(SEPARATOR)
+        log.log(TITLE, "Save results")
+        log.info("Folder: %s", self.config.save_path.resolve())
+        errors = self._save_results()
+
+        log.log(TITLE, "Done in %.1f s", time.perf_counter() - start)
+        self._log_cameras(errors)
+        mean_error = float(np.mean(list(errors.values())))
+        log.log(RESULT, "Mean reprojection error: %.4f px", mean_error)
         return mean_error
 
-    def _save_results(self) -> float:
-        """Save all result files, return the mean reprojection error."""
+    def _log_cameras(self, errors: dict[tuple[int, int, int], float]) -> None:
+        """Print a table with the error and the final intrinsics of each camera."""
+        width = max(len(camera.name) for camera in self.data.cameras.values())
+        log.info("%-*s  images  error, px        fx        fy        cx        cy", width, "")
+        for camera in self.data.cameras.values():
+            camera_errors = {key: error for key, error in errors.items() if key[1] == camera.camera_id}
+            if not camera_errors:
+                log.info("%-*s  not calibrated", width, camera.name)
+                continue
+            nb_images = len({frame_id for frame_id, _, _ in camera_errors})
+            mean_error = np.mean(list(camera_errors.values()))
+            log.info("%-*s  %6d  %9.4f  %8.2f  %8.2f  %8.2f  %8.2f",
+                     width, camera.name, nb_images, mean_error, *camera.intrinsics[:4])
+        log.info("")
+
+    def _save_results(self) -> dict[tuple[int, int, int], float]:
+        """Save all result files, return the mean reprojection error of each object in each image."""
         folder = self.config.save_path
         save_cameras(self.data, folder / self.config.camera_params_file_name)
         save_objects(self.data, folder / "calibrated_objects_data.yml")

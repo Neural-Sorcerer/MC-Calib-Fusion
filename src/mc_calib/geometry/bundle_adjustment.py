@@ -213,7 +213,9 @@ class BundleAdjustment:
             if step_size <= STEP_TOLERANCE * size:
                 break
 
-        log.info("Optimization: %d corners, cost %.2f -> %.2f in %d steps", len(errors), first_cost, cost, nb_steps)
+        log.debug(
+            "Optimization: %d corners, cost %.2f -> %.2f in %d iterations", len(errors), first_cost, cost, nb_steps,
+        )
         self._write_back(unknowns)
         return cost
 
