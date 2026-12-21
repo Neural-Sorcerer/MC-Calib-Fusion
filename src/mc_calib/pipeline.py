@@ -73,6 +73,7 @@ class Calibration:
             config: Parameters of the calibration
         """
         self.config = config
+        self.details_path = config.save_path / "Details"  # all result files except the main one
         self.data = CalibrationData.from_config(config)
 
     def run(self) -> float:
@@ -83,11 +84,11 @@ class Calibration:
             Mean reprojection error in pixels. Each object in each image has the same weight
         """
         start = time.perf_counter()
-        self.config.save_path.mkdir(parents=True, exist_ok=True)
+        self.details_path.mkdir(parents=True, exist_ok=True)
 
         log.log(TITLE, "Step 1/6: Detect boards")
         detect_boards(self.data)
-        save_keypoints(self.data, self.config.save_path / "detected_keypoints_data.yml")
+        save_keypoints(self.data, self.details_path / "detected_keypoints_data.yml")
 
         log.log(TITLE, "Step 2/6: Calibrate intrinsics")
         calibrate_intrinsics(self.data)
@@ -112,35 +113,50 @@ class Calibration:
 
         log.log(TITLE, "Done in %.1f s", time.perf_counter() - start)
         self._log_cameras(errors)
-        mean_error = float(np.mean(list(errors.values())))
-        log.log(RESULT, "Mean reprojection error: %.4f px", mean_error)
-        return mean_error
+        log.log(RESULT, "Mean reprojection error: %.4f px", mean_of_images(errors))
+        return mean_of_images(errors)
 
-    def _log_cameras(self, errors: dict[tuple[int, int, int], float]) -> None:
-        """Print a table with the error and the final intrinsics of each camera."""
+    def _log_cameras(self, errors: dict[tuple[int, int, int], np.ndarray]) -> None:
+        """Print a table with the reprojection error and the final intrinsics of each camera."""
         width = max(len(camera.name) for camera in self.data.cameras.values())
-        log.info("%-*s  images  error, px        fx        fy        cx        cy", width, "")
+        log.info("%-*s  images  mean, px  median     min     max    95 %%        fx        fy        cx        cy",
+                 width, "")
         for camera in self.data.cameras.values():
-            camera_errors = {key: error for key, error in errors.items() if key[1] == camera.camera_id}
+            camera_errors = {key: values for key, values in errors.items() if key[1] == camera.camera_id}
             if not camera_errors:
                 log.info("%-*s  not calibrated", width, camera.name)
                 continue
-            nb_images = len({frame_id for frame_id, _, _ in camera_errors})
-            mean_error = np.mean(list(camera_errors.values()))
-            log.info("%-*s  %6d  %9.4f  %8.2f  %8.2f  %8.2f  %8.2f",
-                     width, camera.name, nb_images, mean_error, *camera.intrinsics[:4])
+            log.info("%-*s  %s  %8.2f  %8.2f  %8.2f  %8.2f",
+                     width, camera.name, errors_to_text(camera_errors), *camera.intrinsics[:4])
+        log.info("%-*s  %s", width, "all", errors_to_text(errors))
         log.info("")
 
-    def _save_results(self) -> dict[tuple[int, int, int], float]:
-        """Save all result files, return the mean reprojection error of each object in each image."""
+    def _save_results(self) -> dict[tuple[int, int, int], np.ndarray]:
+        """Save all result files, return the reprojection errors of each object in each image."""
         folder = self.config.save_path
         save_cameras(self.data, folder / self.config.camera_params_file_name)
-        save_objects(self.data, folder / "calibrated_objects_data.yml")
-        save_object_poses(self.data, folder / "calibrated_objects_pose_data.yml")
+        save_objects(self.data, self.details_path / "calibrated_objects_data.yml")
+        save_object_poses(self.data, self.details_path / "calibrated_objects_pose_data.yml")
         if self.config.board_poses_file_name is not None:
-            save_board_poses(self.data, folder / self.config.board_poses_file_name)
+            save_board_poses(self.data, self.details_path / self.config.board_poses_file_name)
         if self.config.save_detection:
             save_detection_images(self.data, folder / "Detection")
         if self.config.save_reprojection:
             save_reprojection_images(self.data, folder / "Reprojection")
-        return save_reprojection_errors(self.data, folder / "reprojection_error_data.yml")
+        return save_reprojection_errors(self.data, self.details_path / "reprojection_error_data.yml")
+
+
+# --- Numbers for the table. The key of the errors is (frame id, camera id, object id) ---
+
+def mean_of_images(errors: dict[tuple[int, int, int], np.ndarray]) -> float:
+    """Return the main number of the calibration: mean error, each object in each image has the same weight."""
+    return float(np.mean([np.mean(values) for values in errors.values()]))
+
+
+def errors_to_text(errors: dict[tuple[int, int, int], np.ndarray]) -> str:
+    """Return the number of images, the mean error, and median, min, max and 95 % of all corners."""
+    nb_images = len({(frame_id, camera_id) for frame_id, camera_id, _ in errors})
+    corners = np.concatenate(list(errors.values()))
+    median, smallest, biggest, percentile_95 = np.percentile(corners, [50, 0, 100, 95])
+    return (f"{nb_images:6d}  {mean_of_images(errors):8.4f}  {median:6.3f}  {smallest:6.3f}  {biggest:6.3f}  "
+            f"{percentile_95:6.3f}")

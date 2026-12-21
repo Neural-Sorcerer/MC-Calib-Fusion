@@ -89,6 +89,21 @@ def test_same_input_gives_same_result(tmp_path: Path) -> None:
     assert errors[0] == errors[1]
 
 
+def test_only_cameras_are_in_the_main_folder(tmp_path: Path) -> None:
+    """The main result is in `save_path`, the supporting files are in `Details`."""
+    rig = make_rig([0])
+    config_path = make_config(tmp_path, nb_cameras=2, nb_boards=1, board_poses_file_name="board_poses.yml")
+    simulate(config_path, rig, [make_board(0)])
+    Calibration(CalibrationConfig.load(config_path)).run()
+
+    folder = tmp_path / "results"
+    assert {path.name for path in folder.iterdir()} == {"calibrated_cameras_data.yml", "Details"}
+    assert {path.name for path in (folder / "Details").iterdir()} == {
+        "board_poses.yml", "calibrated_objects_data.yml", "calibrated_objects_pose_data.yml",
+        "detected_keypoints_data.yml", "reprojection_error_data.yml",
+    }
+
+
 def test_fixed_intrinsics_do_not_change(tmp_path: Path) -> None:
     """With "fix_intrinsic" the loaded intrinsics are saved without changes."""
     rig = make_rig([0])

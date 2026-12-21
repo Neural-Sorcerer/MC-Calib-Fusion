@@ -26,7 +26,7 @@ fix_intrinsic: 0         # 0: refine intrinsics, 1: keep them fixed
 
 ######################################## Images ########################################
 root_path: "../../data/Real_Images/Seq04_Converging_vision"
-keypoints_path: "../../data/Real_Images/Seq04_Converging_vision/detected_keypoints_data.yml"  # path to detected_keypoints_data.yml to skip the detection, "None" to detect the boards
+keypoints_path: "../../data/Real_Images/Seq04_Converging_vision/Details/detected_keypoints_data.yml"  # path to detected_keypoints_data.yml to skip the detection, "None" to detect the boards
 min_perc_pts: 0.5        # min share of board corners visible to accept a detection
 refine_corner: 1         # 1: subpixel corner refinement
 

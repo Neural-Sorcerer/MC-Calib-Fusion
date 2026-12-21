@@ -34,7 +34,7 @@ quaternion_averaging: 0  # initial rotations. 0: median (robust to bad detection
 he_approach: 0           # hand-eye method for cameras without common view. 0: bootstrapped, 1: traditional
 
 ######################################## Output ########################################
-save_path: "../data/ti_car_env_2026-02-19/"
+save_path: "../data/ti_car_env_2026-02-19/results/"
 board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
 save_detection: 1        # save images with detected corners
 save_reprojection: 1     # save images with reprojected corners

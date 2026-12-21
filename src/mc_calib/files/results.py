@@ -159,7 +159,7 @@ def save_board_poses(data: CalibrationData, path: Path) -> None:
             file.write(f"{data.cameras[obs.camera_id].name} {obs.board_id} {obs.frame_id} {numbers}\n")
 
 
-def save_reprojection_errors(data: CalibrationData, path: Path) -> dict[tuple[int, int, int], float]:
+def save_reprojection_errors(data: CalibrationData, path: Path) -> dict[tuple[int, int, int], np.ndarray]:
     """
     Save the distance between the projected and detected position of each corner.
 
@@ -168,10 +168,10 @@ def save_reprojection_errors(data: CalibrationData, path: Path) -> dict[tuple[in
         path: Where to save
 
     Returns:
-        Mean error in pixels of each object in each image: (frame id, camera id, object id) -> error
+        Errors in pixels of all corners of each object in each image: (frame id, camera id, object id) -> (N,)
     """
     content = {"nb_camera_group": len(data.groups)}
-    mean_errors = {}
+    all_errors = {}
     for group in data.groups.values():
         errors = defaultdict(list)  # (frame id, camera id, object id) -> errors of all corners
         for obs in data.observations:
@@ -182,7 +182,7 @@ def save_reprojection_errors(data: CalibrationData, path: Path) -> dict[tuple[in
                 object_id = data.object_of_board(obs.board_id).object_id
                 distances = np.linalg.norm(projected - obs.points_2d, axis=1)
                 errors[obs.frame_id, obs.camera_id, object_id].append(distances)
-        mean_errors.update({key: float(np.mean(np.concatenate(distances))) for key, distances in errors.items()})
+        all_errors.update({key: np.concatenate(distances) for key, distances in errors.items()})
 
         # --- Write: group -> frame -> camera ---
         frames = defaultdict(lambda: defaultdict(list))
@@ -199,4 +199,4 @@ def save_reprojection_errors(data: CalibrationData, path: Path) -> dict[tuple[in
         content[f"camera_group_{group.group_id}"] = group_content
 
     write_yaml(path, content)
-    return mean_errors
+    return all_errors

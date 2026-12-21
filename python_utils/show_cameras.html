@@ -1,0 +1,252 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Camera Rig 3D View</title>
+<!-- Template of the page. show_cameras.py replaces the names in double curly brackets. -->
+<style>
+  :root{
+    --bg:#07090d; --panel:rgba(11,16,24,.72); --border:rgba(120,150,190,.18);
+    --text:#cdd6e0; --muted:#7d8aa0; --accent:#38bdf8; --selected:#ef4444;
+  }
+  html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+  canvas{display:block}
+  .card{position:fixed;top:12px;z-index:10;background:var(--panel);border:1px solid var(--border);
+    border-radius:12px;padding:11px 14px;backdrop-filter:blur(10px);box-shadow:0 6px 22px rgba(0,0,0,.35);
+    max-height:calc(100% - 48px);overflow-y:auto}
+  #info{left:12px} #menu{right:12px;width:250px}
+  h3{margin:0 0 9px;font-size:11px;color:var(--accent);letter-spacing:1.5px;text-transform:uppercase}
+  #name{font-size:20px;font-weight:700;color:var(--selected)}
+  #details{font-size:12px;color:var(--muted);white-space:pre-line;margin:4px 0 12px;line-height:1.5}
+  table{border-collapse:collapse;font-size:12.5px;width:100%}
+  td{padding:4px 6px;font-variant-numeric:tabular-nums}
+  td:last-child{text-align:right}
+  tr{cursor:pointer} tr:hover{background:rgba(120,150,190,.12)}
+  tr.selected{color:var(--selected);font-weight:700}
+  .buttons{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  button{padding:6px 0;border-radius:7px;border:1px solid var(--border);cursor:pointer;
+    background:rgba(56,189,248,.12);color:var(--text);font:inherit;font-size:12px}
+  button:hover{background:rgba(56,189,248,.25)}
+  label{display:flex;align-items:center;gap:9px;padding:5px 2px;cursor:pointer;font-size:12.5px}
+  label input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+  #legend{margin-top:9px;padding-top:9px;border-top:1px solid var(--border)}
+  .item{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--muted);padding:3px 0}
+  .swatch{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+</style>
+<script type="importmap">
+{"imports":{"three":"{{THREE}}", "OrbitControls":"{{ORBIT_CONTROLS}}"}}
+</script>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="info" class="card">
+  <h3>Selected camera</h3>
+  <div id="name"></div>
+  <div id="details"></div>
+  <h3>Distance to it</h3>
+  <table id="list"></table>
+</div>
+
+<div id="menu" class="card">
+  <h3>View</h3>
+  <div class="buttons">
+    <button id="viewOverview">Overview</button><button id="viewTop">Top</button>
+    <button id="viewSide">Side</button><button id="viewCamera">From camera</button>
+  </div>
+  <label><input type="checkbox" id="showLabels" checked/>Names</label>
+  <label><input type="checkbox" id="showDirections" checked/>Where they look</label>
+  <label><input type="checkbox" id="showAxes"/>Axes: x y z = red green blue</label>
+  <div id="legend"></div>
+</div>
+
+<script type="application/json" id="cameras">{{CAMERAS}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'OrbitControls';
+
+const cameras = JSON.parse(document.getElementById('cameras').textContent);
+const element = id => document.getElementById(id);
+
+const SELECTED_COLOR = '#ef4444';
+const TYPE_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#a78bfa', '#f472b6', '#94a3b8'];  // by type of the camera
+const UP = new THREE.Vector3(0, -1, 0);   // y of the first camera looks down
+
+// --- Sizes. The unit of the calibration can be mm or m, so everything is drawn relative to the rig ---
+const positions = cameras.map(c => new THREE.Vector3(c.pose[0][3], c.pose[1][3], c.pose[2][3]));
+const box = new THREE.Box3().setFromPoints(positions);
+const center = box.getCenter(new THREE.Vector3());
+const rigSize = box.getSize(new THREE.Vector3()).length() || 1;
+const cameraSize = 0.06 * rigSize;
+
+// --- Scene ---
+const renderer = new THREE.WebGLRenderer({canvas: element('canvas'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setClearColor(0x07090d);
+const scene = new THREE.Scene();
+const view = new THREE.PerspectiveCamera(50, 1, rigSize / 1000, rigSize * 100);
+view.up.copy(UP);
+const controls = new OrbitControls(view, renderer.domElement);
+controls.enableDamping = true;
+
+// --- Floor below the lowest camera, its cell is a round number: 1, 2 or 5, 10, 20, 50... ---
+const power = 10 ** Math.floor(Math.log10(rigSize / 6));
+const cell = [5, 2, 1].map(k => k * power).find(size => size <= rigSize / 6);
+const cells = 2 * Math.ceil(rigSize / cell);
+const floor = new THREE.GridHelper(cells * cell, cells, 0x2a3a4f, 0x17202b);
+floor.position.set(center.x, box.max.y + 2 * cameraSize, center.z);
+scene.add(floor);
+
+// --- Cameras: small box, pyramid that opens to the side where the camera looks, triangle = top of the image ---
+const types = [...new Set(cameras.map(c => c.type))];
+const drawn = cameras.map(drawCamera);
+
+function drawCamera(camera) {
+  const color = TYPE_COLORS[types.indexOf(camera.type) % TYPE_COLORS.length];
+  const group = new THREE.Group();
+  group.applyMatrix4(new THREE.Matrix4().set(...camera.pose.flat()));
+  const material = new THREE.MeshBasicMaterial({color, side: THREE.DoubleSide});
+  const lineMaterial = new THREE.LineBasicMaterial({color});
+
+  const s = cameraSize;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.2 * s, 0.2 * s, 0.25 * s), material);
+  const w = 0.45 * s, h = w * camera.aspect;
+  const corners = [[-w, -h, s], [w, -h, s], [w, h, s], [-w, h, s]].map(p => new THREE.Vector3(...p));
+  const origin = new THREE.Vector3();
+  const pyramid = lines(corners.flatMap((p, i) => [origin, p, p, corners[(i + 1) % 4]]), lineMaterial);
+  const top = [[-0.4 * w, -1.1 * h, s], [0.4 * w, -1.1 * h, s], [0, -1.7 * h, s]].map(p => new THREE.Vector3(...p));
+  const triangle = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(top), material);
+
+  const direction = lines([new THREE.Vector3(0, 0, s), new THREE.Vector3(0, 0, 0.45 * rigSize)],
+    new THREE.LineDashedMaterial({color, dashSize: 0.2 * s, gapSize: 0.2 * s, transparent: true, opacity: 0.55}));
+  direction.computeLineDistances();
+  const axes = new THREE.AxesHelper(1.3 * s);
+  const label = makeLabel(camera.name);
+  label.position.setFromMatrixPosition(group.matrix);
+
+  // Invisible ball: it is easier to click than the thin lines
+  const target = new THREE.Mesh(new THREE.SphereGeometry(0.7 * s), new THREE.MeshBasicMaterial({visible: false}));
+  target.position.z = 0.5 * s;
+
+  group.add(body, pyramid, triangle, direction, axes, target);
+  scene.add(group, label);
+  return {color, materials: [material, lineMaterial, direction.material], direction, axes, label, target};
+}
+
+function lines(points, material) {
+  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), material);
+}
+
+// Name of the camera, it has the same size on the screen at any distance
+function makeLabel(text) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  const font = 'bold 40px sans-serif';
+  context.font = font;
+  canvas.width = context.measureText(text).width + 40; canvas.height = 64;
+  context.fillStyle = 'rgba(10,16,24,.78)';
+  context.beginPath(); context.roundRect(0, 0, canvas.width, canvas.height, 14); context.fill();
+  context.font = font; context.textAlign = 'center'; context.textBaseline = 'middle';
+  context.fillStyle = '#ffffff';
+  context.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({map, sizeAttenuation: false, depthTest: false}));
+  label.scale.set(0.024 * canvas.width / canvas.height, 0.024, 1);
+  label.center.set(0.5, -0.5);            // a little above the camera
+  return label;
+}
+
+// --- Selected camera: red, all distances are measured from it ---
+let selected = 0;
+
+function select(index) {
+  selected = index;
+  drawn.forEach((d, i) => {
+    const color = i === index ? SELECTED_COLOR : d.color;
+    d.materials.forEach(material => material.color.set(color));
+    d.label.material.color.set(color);
+  });
+  const p = positions[index];
+  element('name').textContent = cameras[index].name;
+  element('details').textContent =
+    `${cameras[index].type}\nx ${number(p.x)}  y ${number(p.y)}  z ${number(p.z)}`;
+  element('list').replaceChildren(...cameras.map((camera, i) => {
+    const row = document.createElement('tr');
+    row.className = i === index ? 'selected' : '';
+    row.insertCell().textContent = camera.name;
+    row.insertCell().textContent = number(positions[i].distanceTo(p));
+    row.onclick = () => select(i);
+    return row;
+  }));
+}
+
+// 4 digits are enough: 1234, 12.34, 0.1234
+function number(value) {
+  return Math.abs(value) >= 1000 ? value.toFixed(0) : String(Number(value.toPrecision(4)));
+}
+
+// A click selects a camera, but the end of a rotation is not a click
+let pressed = null;
+renderer.domElement.addEventListener('pointerdown', event => { pressed = [event.clientX, event.clientY]; });
+renderer.domElement.addEventListener('pointerup', event => {
+  if (!pressed || Math.hypot(event.clientX - pressed[0], event.clientY - pressed[1]) > 4) return;
+  const mouse = new THREE.Vector2(2 * event.clientX / innerWidth - 1, 1 - 2 * event.clientY / innerHeight);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(mouse, view);
+  const hit = ray.intersectObjects(drawn.map(d => d.target))[0];
+  if (hit) select(drawn.findIndex(d => d.target === hit.object));
+});
+
+// --- Views ---
+function look(from, to) {
+  view.position.copy(from);
+  controls.target.copy(to);
+  controls.update();
+}
+
+function lookFromSide(x, y, z) {
+  const distance = 1.35 * rigSize * Math.max(1, 1 / view.aspect);
+  look(center.clone().add(new THREE.Vector3(x, y, z).normalize().multiplyScalar(distance)), center);
+}
+
+element('viewOverview').onclick = () => lookFromSide(0.7, -0.7, -1);
+element('viewTop').onclick = () => lookFromSide(0, -1, -0.001);
+element('viewSide').onclick = () => lookFromSide(1, 0, 0);
+element('viewCamera').onclick = () => {
+  const forward = new THREE.Vector3(...[0, 1, 2].map(i => cameras[selected].pose[i][2]));
+  const start = positions[selected].clone().addScaledVector(forward, 1.1 * cameraSize);  // not inside the pyramid
+  look(start, start.clone().addScaledVector(forward, 0.5 * rigSize));
+};
+
+for (const [id, name] of [['showLabels', 'label'], ['showDirections', 'direction'], ['showAxes', 'axes']]) {
+  const update = () => drawn.forEach(d => { d[name].visible = element(id).checked; });
+  element(id).onchange = update;
+  update();
+}
+
+// --- Legend ---
+const legend = [[SELECTED_COLOR, 'selected, click to change'],
+  ...types.map((type, i) => [TYPE_COLORS[i % TYPE_COLORS.length], type]), ['#2a3a4f', `floor cell: ${cell}`]];
+for (const [color, text] of legend) {
+  const item = document.createElement('div'); item.className = 'item';
+  const swatch = document.createElement('span'); swatch.className = 'swatch'; swatch.style.background = color;
+  item.append(swatch, text);
+  element('legend').append(item);
+}
+
+// --- Start ---
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  view.aspect = innerWidth / innerHeight;
+  view.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+select(0);
+element('viewOverview').click();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, view); });
+</script>
+</body>
+</html>

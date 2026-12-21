@@ -10,17 +10,25 @@ The C++ version is in the [`legacy`](https://github.com/Neural-Sorcerer/MC-Calib
 
 ## Quick Start
 
-You need [conda](https://docs.conda.io/en/latest/miniconda.html). The only libraries are `numpy` and `opencv`.
+You need [conda](https://docs.conda.io/en/latest/miniconda.html). The calibration uses only `numpy` and `opencv`, `[analysis]` adds `matplotlib` and small libraries for the scripts that check the results.
 
 ```bash
 # 1. Install
 conda create -n mc-calib python=3.12
 conda activate mc-calib
-pip install -e .
+pip install -e ".[analysis]"
 
-# 2. Calibrate
-mc-calib calibrate configs/calib_param_gaze_lab_main.yml
+# 2. Calibrate. The results are saved to `save_path` of the config
+mc-calib calibrate configs/my_config.yml
+
+# 3. Check the accuracy: tables and charts
+python python_utils/calibration_metrics.py -d data/my_dataset/results
+
+# 4. Look at the cameras in 3D in the browser
+python python_utils/show_cameras.py -d data/my_dataset/results
 ```
+
+Each step is explained in [Calibration Steps](#calibration-steps).
 
 ## How It Works
 
@@ -80,6 +88,8 @@ src/mc_calib/
 ├── models/         what we calibrate: board, camera, 3D object, camera group
 ├── geometry/       math: poses, projection, PnP, hand-eye, bundle adjustment
 └── files/          reading and writing of images and yml files
+
+python_utils/       scripts to check the results
 ```
 
 Names of the poses say what they do: `camera_from_board` moves a point from the board to the camera, so `camera_from_board = camera_from_object @ object_from_board`.
@@ -101,13 +111,15 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
    - Cameras without common view need at least 4 common frames, with different rotations of the boards.
 
    ```text
-   dataset/
-   ├── cam_0/              folder name = camera name
-   │   ├── 00000.png       same name in all cameras = same time
-   │   └── 00001.png
-   └── DMS_sr00123/
-       ├── 00000.png
-       └── 00001.png
+   data/my_dataset/
+   ├── images/                 root_path in the config
+   │   ├── cam_0/              folder name = camera name
+   │   │   ├── 00000.png       same name in all cameras = same time
+   │   │   └── 00001.png
+   │   └── DMS_sr00123/
+   │       ├── 00000.png
+   │       └── 00001.png
+   └── results/                save_path in the config, created by the calibration
    ```
 
    - **Folders**: list them in `camera_names`. Use only latin letters, digits, `_` and `-`, and start with a letter or `_`. The first camera is the origin of all poses.
@@ -115,8 +127,8 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
 
 3. **Write a config**
 
-   Copy a config from `configs/` and edit it, each parameter is explained there.
-   Relative paths are relative to **the folder of the config**.
+   Copy a config from `configs/` to `configs/my_config.yml` and edit it, each parameter is explained there.
+   Relative paths are relative to **the folder of the config**. Measure `square_size` on the printed board: if it is wrong, all distances are wrong, and no check below can see it.
 
 4. **Run the calibration**
 
@@ -124,29 +136,82 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
    mc-calib calibrate configs/my_config.yml
    ```
 
-5. **Check the results**
+5. **Check the log and the images**
 
-   Look at the mean reprojection error in the log and at the images in `Reprojection/`: red (projected) dots must be hidden under green (detected) dots.
-   The scripts in `python_utils` draw the cameras and the errors:
+   The calibration ends with a table of the reprojection error: the distance in pixels between the detected corners and the corners projected with the found cameras.
+
+   ```text
+            images  mean, px  median     min     max    95 %        fx        fy        cx        cy
+     cam_0      50    0.4509   0.397   0.002   3.257   1.162    998.95    999.09   1279.10    880.44
+     cam_1      25    0.6321   0.539   0.012   4.020   1.324    998.51    998.40   1269.52    874.46
+     ...
+     Mean reprojection error: 0.4770 px
+   ```
+
+   The mean is the main number. One camera with a much bigger error than the others has a problem.
+   In the images in `Reprojection/` the red (projected) dots must be hidden under the green (detected) dots.
+
+6. **Measure the accuracy in 3D**
+
+   A small error in pixels doesn't prove that the cameras are in the right place. This script finds the corners in 3D and compares them with the real board:
 
    ```bash
-   pip install -e ".[analysis]"
-   python python_utils/post_calibration_analysis.py -d path/to/save_path
+   python python_utils/calibration_metrics.py -d data/my_dataset/results
    ```
+
+   | Look at | Good result |
+   |---------|-------------|
+   | `Square side error`, `Board corner error` | Small enough for your task. The unit is the unit of `square_size` |
+   | `Scale error` | Close to 0 % |
+   | `Other cameras check` | Similar for all cameras. A camera with a big value doesn't agree with the others |
+   | `Charts/03_coverage.png` | Corners everywhere in the image, no big empty places |
+   | `Charts/04_common_boards.png` | Each camera has many common boards with other cameras |
+   | `Charts/05_frames.png` | No frames that are much worse than the others |
+
+   All numbers and charts are explained in [`python_utils/README.md`](python_utils/README.md).
+
+7. **Look at the cameras in 3D**
+
+   ```bash
+   python python_utils/show_cameras.py -d data/my_dataset/results
+   ```
+
+   The page opens in the browser. Check that the cameras are where they really are and look in the right direction.
+   Click a camera to see the distances to the others, and compare one or two of them with a tape measure. This is the only check that can find a wrong `square_size`.
+
+8. **Compare several calibrations** (optional)
+
+   A calibration looks better on its own images, so compare them on a new recording that none of them used:
+
+   ```bash
+   # Detect the corners of the new recording: root_path and save_path of this config are its folders
+   mc-calib calibrate configs/new_recording.yml
+
+   # Measure both calibrations on these corners
+   python python_utils/calibration_metrics.py -d results_1 results_2 \
+       --keypoints data/new_recording/results/Details/detected_keypoints_data.yml
+   ```
+
+   The better calibration has the smaller `Square side error`, `Board corner error` and `Other cameras check`. Don't compare `Reprojection error` here: it always comes from the own images of each calibration.
+
+If the result is bad, the most common reasons are: a board that is not flat, boards that moved relative to each other, blurred images, cameras that are not synchronized, and too few images where two cameras see the same board.
+Remove the bad frames or record more images, and calibrate again.
 
 ## Results
 
-All files are saved to `save_path`:
+All files are saved to `save_path`. Usually you need only the first one, `Details/` has the supporting files:
 
 | File | What is inside |
 |------|----------------|
 | `calibrated_cameras_data.yml` | **Main result.** For each camera: `camera_matrix`, `distortion_vector`, `distortion_type` (0: perspective, 1: fisheye), image size and `camera_pose_matrix` (4x4, moves a point from this camera to the first camera) |
-| `calibrated_objects_data.yml` | 3D corners of each object. 5xN matrix, rows: x, y, z, board id, corner id |
-| `calibrated_objects_pose_data.yml` | Pose of the object in each camera and frame. 6xN matrix, rows: rotation vector (3), translation (3) |
-| `calibrated_boards_poses_data.yml` | Pose of each detected board in its camera. One line per board: camera, board, frame, 3x3 rotation, translation |
-| `reprojection_error_data.yml` | Reprojection error of each corner, by frame and camera |
-| `detected_keypoints_data.yml` | Detected corners. Write its path to `keypoints_path` to skip the detection next time |
+| `Details/calibrated_objects_data.yml` | 3D corners of each object. 5xN matrix, rows: x, y, z, board id, corner id |
+| `Details/calibrated_objects_pose_data.yml` | Pose of the object in each camera and frame. 6xN matrix, rows: rotation vector (3), translation (3) |
+| `Details/calibrated_boards_poses_data.yml` | Pose of each detected board in its camera. One line per board: camera, board, frame, 3x3 rotation, translation |
+| `Details/reprojection_error_data.yml` | Reprojection error of each corner, by frame and camera |
+| `Details/detected_keypoints_data.yml` | Detected corners. Write its path to `keypoints_path` to skip the detection next time |
 | `Detection/`, `Reprojection/` | Images with the detected and projected corners |
+| `Details/metrics.json`, `Charts/*.png` | Saved by `calibration_metrics.py` |
+| `Charts/cameras_3d.html` | Saved by `show_cameras.py`, open it in any browser |
 
 The unit of all distances is the unit of `square_size` in the config.
 
