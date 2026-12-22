@@ -56,6 +56,7 @@ def calibrate_intrinsics(data: CalibrationData) -> None:
         load_intrinsics(data, data.config.cam_params_path)
 
     located_boards = []
+    width = max(len(camera.name) for camera in data.cameras.values())
     for camera in data.cameras.values():
         observations = [obs for obs in data.observations if obs.camera_id == camera.camera_id]
         if not observations:
@@ -75,7 +76,7 @@ def calibrate_intrinsics(data: CalibrationData) -> None:
         if camera.intrinsic_sigma != FIXED and observations:
             _refine_camera(data, camera, observations)
 
-        log.info("%-10s fx %8.2f   fy %8.2f   cx %8.2f   cy %8.2f", camera.name, *camera.intrinsics[:4])
+        log.info("%-*s  fx %8.2f   fy %8.2f   cx %8.2f   cy %8.2f", width, camera.name, *camera.intrinsics[:4])
         located_boards += observations
     data.observations = located_boards
 

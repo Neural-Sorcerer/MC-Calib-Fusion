@@ -57,6 +57,7 @@ def detect_boards(data: CalibrationData) -> None:
 def _detect_in_images(data: CalibrationData) -> None:
     """Detect the boards in the images of all cameras."""
     camera_dirs = [data.config.root_path / camera.name for camera in data.cameras.values()]
+    width = max(len(camera.name) for camera in data.cameras.values())
     for camera, frames in zip(data.cameras.values(), match_frames_by_name(camera_dirs)):
         first_image = _read_image(next(iter(frames.values())))
         camera.image_size = first_image.shape[1], first_image.shape[0]
@@ -66,7 +67,7 @@ def _detect_in_images(data: CalibrationData) -> None:
             results = pool.map(lambda frame: _detect_in_image(data, camera.camera_id, *frame), frames.items())
             observations = [observation for image_result in results for observation in image_result]
         data.observations += observations
-        log.info("%-10s %3d boards in %d images", camera.name, len(observations), len(frames))
+        log.info("%-*s  %3d boards in %d images", width, camera.name, len(observations), len(frames))
 
 
 def _detect_in_image(data: CalibrationData, camera_id: int, frame_id: int, path: Path) -> list[BoardObservation]:
