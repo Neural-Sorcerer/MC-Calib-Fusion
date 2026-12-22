@@ -15,7 +15,7 @@ import pytest
 
 # === Local ===
 from mc_calib import Calibration, CalibrationConfig
-from mc_calib.files.yaml_file import read_yaml
+from mc_calib.files.yaml_file import read_yaml, write_yaml
 from mc_calib.geometry.poses import invert_pose, make_pose, rotation_angle_deg
 from tests.synthetic import INTRINSICS, make_config, rotation_y, simulate
 
@@ -122,3 +122,31 @@ def test_fixed_intrinsics_do_not_change(tmp_path: Path) -> None:
     for name in ("cam_0", "cam_1"):
         np.testing.assert_array_equal(first[name]["camera_matrix"], second[name]["camera_matrix"])
         np.testing.assert_array_equal(first[name]["distortion_vector"], second[name]["distortion_vector"])
+
+
+def test_intrinsic_sigma_per_camera(tmp_path: Path) -> None:
+    """Start from a principal point 10 px off: sigma 0 keeps it, a tiny sigma keeps it near, -1 finds the true one."""
+    rig = make_rig([0])
+    config_path = make_config(tmp_path, nb_cameras=2, nb_boards=1)
+    simulate(config_path, rig, [make_board(0)])
+
+    fx, fy, cx, cy, *distortion = INTRINSICS[0]
+    wrong = np.array([[fx, 0, cx + 10], [0, fy, cy], [0, 0, 1]])
+    write_yaml(tmp_path / "initial.yml", {
+        f"cam_{i}": {"camera_matrix": wrong, "distortion_vector": np.array([distortion[:5]])} for i in range(2)
+    })
+
+    def calibrate(sigmas: list[float]) -> list[np.ndarray]:
+        make_config(tmp_path, nb_cameras=2, nb_boards=1, cam_params_path="initial.yml",
+                    intrinsic_sigma_per_camera=sigmas)
+        calibration = Calibration(CalibrationConfig.load(config_path))
+        calibration.run()
+        return [camera.camera_matrix for camera in calibration.data.cameras.values()]
+
+    fixed, held = calibrate([0, 0.01])
+    np.testing.assert_array_equal(fixed, wrong)
+    assert abs(held[0, 2] - (cx + 10)) < 0.5
+
+    free_0, free_1 = calibrate([-1, -1])
+    assert abs(free_0[0, 2] - cx) < 1.5
+    assert abs(free_1[0, 2] - cx) < 1.5

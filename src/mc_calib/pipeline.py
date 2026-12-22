@@ -49,6 +49,7 @@ from mc_calib.files.results import (
     save_reprojection_errors,
 )
 from mc_calib.models.calibration_data import CalibrationData
+from mc_calib.models.camera import FIXED
 from mc_calib.steps.step_1_detect_boards import detect_boards
 from mc_calib.steps.step_2_calibrate_intrinsics import calibrate_intrinsics
 from mc_calib.steps.step_3_build_objects import build_objects
@@ -103,8 +104,9 @@ class Calibration:
         join_groups(self.data)
 
         log.log(TITLE, "Step 6/6: Refine groups")
-        log.info("Refining all poses%s", "" if self.config.fix_intrinsic else " and intrinsics")
-        refine_groups(self.data, refine_intrinsics=not self.config.fix_intrinsic)
+        refine_intrinsics = any(camera.intrinsic_sigma != FIXED for camera in self.data.cameras.values())
+        log.info("Refining all poses%s", " and intrinsics" if refine_intrinsics else "")
+        refine_groups(self.data, refine_intrinsics=refine_intrinsics)
 
         log.info(SEPARATOR)
         log.log(TITLE, "Save results")

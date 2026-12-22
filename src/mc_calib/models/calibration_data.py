@@ -47,8 +47,10 @@ class CalibrationData:
             for board_id, pattern in enumerate(config.boards.used_patterns)
         }
         cameras = {
-            camera_id: Camera(camera_id, name, distortion_model)
-            for camera_id, (name, distortion_model) in enumerate(zip(config.camera_names, config.distortion_per_camera))
+            camera_id: Camera(camera_id, name, distortion_model, sigma)
+            for camera_id, (name, distortion_model, sigma) in enumerate(
+                zip(config.camera_names, config.distortion_per_camera, config.intrinsic_sigma_per_camera)
+            )
         }
         return cls(config, boards, cameras)
 

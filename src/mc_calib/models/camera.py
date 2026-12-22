@@ -13,17 +13,21 @@ import numpy as np
 from mc_calib.geometry.projection import project_points
 
 
-__all__ = ["BROWN", "KANNALA", "Camera"]
+__all__ = ["BROWN", "FIXED", "FREE", "KANNALA", "Camera"]
 
 # Distortion models, the numbers are used in the config and in the result files
 BROWN = 0       # perspective camera, 5 parameters: k1, k2, p1, p2, k3
 KANNALA = 1     # fisheye camera, 4 parameters: k1, k2, k3, k4
 
+# Special values of "intrinsic_sigma_per_camera" in the config, any positive value is a sigma in pixels
+FREE = -1       # the intrinsics are refined without limits
+FIXED = 0       # the intrinsics are not refined
+
 
 class Camera:
     """One camera: its name, image size, focal length, principal point and distortion."""
 
-    def __init__(self, camera_id: int, name: str, distortion_model: int) -> None:
+    def __init__(self, camera_id: int, name: str, distortion_model: int, intrinsic_sigma: float = FREE) -> None:
         """
         Initialize a camera with unknown intrinsics.
 
@@ -31,6 +35,7 @@ class Camera:
             camera_id: Index of the camera, the order is the same as in the config
             name: Name of the image folder, also used in the result files
             distortion_model: BROWN or KANNALA
+            intrinsic_sigma: Trust in the initial intrinsics: FREE, FIXED or how many pixels they may be wrong
         """
         self.camera_id = camera_id
         self.name = name
@@ -39,6 +44,10 @@ class Camera:
 
         # fx, fy, cx, cy + distortion (the last value is not used by KANNALA)
         self.intrinsics = np.zeros(9)
+
+        # The refinement keeps the intrinsics near the initial ones, the closer the smaller the sigma
+        self.intrinsic_sigma = intrinsic_sigma
+        self.initial_intrinsics: np.ndarray | None = None  # saved just before the first refinement
 
     @property
     def nb_distortion(self) -> int:

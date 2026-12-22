@@ -21,7 +21,7 @@ from mc_calib.geometry.bundle_adjustment import BundleAdjustment
 from mc_calib.geometry.pnp import estimate_pose
 from mc_calib.models.board import BoardObservation
 from mc_calib.models.calibration_data import CalibrationData
-from mc_calib.models.camera import BROWN, Camera
+from mc_calib.models.camera import BROWN, FIXED, Camera
 
 
 __all__ = ["calibrate_intrinsics"]
@@ -63,7 +63,8 @@ def calibrate_intrinsics(data: CalibrationData) -> None:
                     f"board is tilted and not near the border, or set \"cam_params_path\". OpenCV says: {error}"
                 ) from error
         observations = _estimate_board_poses(data, camera, observations)
-        if not data.config.fix_intrinsic and observations:
+        camera.initial_intrinsics = camera.intrinsics.copy()
+        if camera.intrinsic_sigma != FIXED and observations:
             _refine_camera(data, camera, observations)
 
         log.info("%-10s fx %8.2f   fy %8.2f   cx %8.2f   cy %8.2f", camera.name, *camera.intrinsics[:4])

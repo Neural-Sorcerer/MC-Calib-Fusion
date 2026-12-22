@@ -19,7 +19,7 @@ square_size_per_board: []
 camera_names: ["Cam_001", "Cam_002", "Cam_003", "Cam_004", "Cam_005", "Cam_006", "Cam_007", "Cam_008", "Cam_009", "Cam_010"]
 distortion_per_camera: [1, 1, 1, 1, 0, 0, 0, 0, 1, 1]  # same order as camera_names. 0: Brown (perspective), 1: Kannala (fisheye)
 cam_params_path: "../data/gaze_v5_2026-02-01/initial_papams/calibrated_cameras_data_initial.yml"  # initial intrinsics, "None" to estimate them from images
-fix_intrinsic: 0         # 0: refine intrinsics, 1: keep them fixed
+intrinsic_sigma_per_camera: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1]  # same order as camera_names. -1: refine freely, 0: keep fixed, > 0: soft limit in px on how far the intrinsics may move
 
 ######################################## Images ########################################
 root_path: "../data/gaze_v5_2026-02-01/images/"

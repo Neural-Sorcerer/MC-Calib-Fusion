@@ -1,0 +1,43 @@
+%YAML:1.0
+
+######################################## Boards ########################################
+number_board: 2          # number of boards used for calibration
+number_x_square: 7       # squares in the X direction
+number_y_square: 7       # squares in the Y direction
+square_size: 100         # real size of one square. Its unit is the unit of all results (100 -> mm)
+length_square: 0.04      # only the ratio length_marker / length_square matters (0.75 here)
+length_marker: 0.03
+boards_index: []         # [] -> boards 0 .. number_board-1, or only the listed boards, for example [5, 10]
+
+# Only for boards of different size: fill all three lists (one value per board) or leave all empty
+number_x_square_per_board: []
+number_y_square_per_board: []
+square_size_per_board: []
+
+######################################## Cameras ########################################
+# Image folders in root_path, also the names of the cameras in the results. The first camera is the origin
+# camera_names: ["cam_0", "cam_1", "cam_2", "cam_3", "cam_4", "cam_5", "cam_6", "cam_7", "cam_8", "cam_9", "cam_10", "cam_11", "cam_12", "cam_13", "cam_14", "tof_261401244", "tof_262300127", "tof_262300128", "tof_262300131", "tof_262300134"]
+# distortion_per_camera: [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]         # same order as camera_names. 0: Brown (perspective), 1: Kannala (fisheye)
+# intrinsic_sigma_per_camera: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 0]     # same order as camera_names. -1: refine freely, 0: keep fixed, > 0: soft limit in px on how far the intrinsics may move
+camera_names: ["cam_0", "cam_1", "cam_2", "cam_3", "cam_4", "cam_5", "cam_6", "cam_7", "cam_9", "cam_10", "cam_11", "cam_12", "cam_13", "tof_261401244", "tof_262300127", "tof_262300128", "tof_262300131", "tof_262300134"]
+distortion_per_camera: [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]                 # same order as camera_names. 0: Brown (perspective), 1: Kannala (fisheye)
+cam_params_path: "../data/lab_2026_12_01/initial_papams/calibrated_cameras_data_initial.yml"  # initial intrinsics, "None" to estimate them from images
+intrinsic_sigma_per_camera: [1, 1, 1, 20, 20, 2, 1, 1, 20, 20, 20, 20, 20, 0, 0, 0, 0, 0]     # same order as camera_names. -1: refine freely, 0: keep fixed, > 0: soft limit in px on how far the intrinsics may move
+
+######################################## Images ########################################
+root_path: "../data/lab_2026_12_01/images/"
+keypoints_path: "None"   # path to detected_keypoints_data.yml to skip the detection
+min_perc_pts: 0.2        # min share of board corners visible to accept a detection
+refine_corner: 1         # 1: subpixel corner refinement
+
+######################################## Optimization ########################################
+ransac_threshold: 10     # pixels, only removes strong outliers
+number_iterations: 1000  # max iterations of RANSAC and of the non-linear refinement
+quaternion_averaging: 0  # initial rotations. 0: median (robust to bad detections), 1: quaternion averaging
+he_approach: 0           # hand-eye method for cameras without common view. 0: bootstrapped, 1: traditional
+
+######################################## Output ########################################
+save_path: "../data/lab_2026_12_01/results_fix_intrinsic8"
+board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
+save_detection: 1        # save images with detected corners
+save_reprojection: 1     # save images with reprojected corners

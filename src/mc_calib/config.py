@@ -16,6 +16,7 @@ from typing import Any
 # === Local ===
 from mc_calib.errors import CalibrationError
 from mc_calib.files.yaml_file import read_yaml
+from mc_calib.models.camera import FIXED, FREE
 
 
 __all__ = ["BoardsConfig", "CalibrationConfig"]
@@ -80,7 +81,7 @@ class CalibrationConfig:
     camera_names: list[str]
     distortion_per_camera: list[int]
     cam_params_path: Path | None
-    fix_intrinsic: bool
+    intrinsic_sigma_per_camera: list[float]  # -1: free, 0: fixed, > 0: pixels
 
     # Images
     root_path: Path
@@ -130,6 +131,22 @@ class CalibrationConfig:
         if not set(distortion_per_camera) <= {0, 1}:
             raise CalibrationError("\"distortion_per_camera\" can be only 0 (Brown) or 1 (Kannala)")
 
+        # Trust in the initial intrinsics. "fix_intrinsic" is the same for all cameras, the list is per camera
+        is_fixed = bool(raw.get("fix_intrinsic", 0))
+        default_sigma = FIXED if is_fixed else FREE
+        intrinsic_sigma_per_camera = raw.get("intrinsic_sigma_per_camera") or [default_sigma] * len(camera_names)
+        if is_fixed and raw.get("intrinsic_sigma_per_camera"):
+            raise CalibrationError("Use either \"fix_intrinsic: 1\" or \"intrinsic_sigma_per_camera\", not both")
+        if len(intrinsic_sigma_per_camera) != len(camera_names):
+            raise CalibrationError(
+                f"\"intrinsic_sigma_per_camera\" has {len(intrinsic_sigma_per_camera)} values, "
+                f"but \"camera_names\" has {len(camera_names)}"
+            )
+        if not all(sigma == FREE or sigma >= FIXED for sigma in intrinsic_sigma_per_camera):
+            raise CalibrationError(
+                "\"intrinsic_sigma_per_camera\" can be only -1 (free), 0 (fixed) or a positive number of pixels"
+            )
+
         def optional_path(key: str) -> Path | None:
             """Path relative to the config folder, or None for an empty value and "None"."""
             value = raw.get(key)
@@ -146,7 +163,7 @@ class CalibrationConfig:
             camera_names=camera_names,
             distortion_per_camera=distortion_per_camera,
             cam_params_path=optional_path("cam_params_path"),
-            fix_intrinsic=bool(raw.get("fix_intrinsic", 0)),
+            intrinsic_sigma_per_camera=[float(sigma) for sigma in intrinsic_sigma_per_camera],
             root_path=root_path,
             keypoints_path=optional_path("keypoints_path"),
             min_perc_pts=raw.get("min_perc_pts", 0.5),

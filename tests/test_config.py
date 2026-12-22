@@ -34,8 +34,22 @@ def test_all_configs_can_be_loaded(path: Path) -> None:
     {"distortion_per_camera": [0]},
     {"distortion_per_camera": [0, 2]},
     {"square_size_per_board": [0.1]},
+    {"intrinsic_sigma_per_camera": [0]},
+    {"intrinsic_sigma_per_camera": [-2, 1]},
+    {"intrinsic_sigma_per_camera": [0, 1], "fix_intrinsic": 1},
 ])
 def test_wrong_config(tmp_path: Path, changes: dict) -> None:
     """Mistakes in a config give a clear error."""
     with pytest.raises(CalibrationError):
         CalibrationConfig.load(make_config(tmp_path, nb_cameras=2, nb_boards=2, **changes))
+
+
+@pytest.mark.parametrize(("changes", "expected"), [
+    ({}, [-1, -1]),
+    ({"fix_intrinsic": 1}, [0, 0]),
+    ({"intrinsic_sigma_per_camera": [0, 2.5]}, [0, 2.5]),
+])
+def test_intrinsic_sigma_per_camera(tmp_path: Path, changes: dict, expected: list[float]) -> None:
+    """Without the list, "fix_intrinsic" gives the same sigma to all cameras."""
+    config = CalibrationConfig.load(make_config(tmp_path, nb_cameras=2, nb_boards=2, **changes))
+    assert config.intrinsic_sigma_per_camera == expected
