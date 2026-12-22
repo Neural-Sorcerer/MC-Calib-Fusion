@@ -33,6 +33,14 @@ MAX_BOARDS_BROWN = 50
 MAX_BOARDS_KANNALA = 500    # the fisheye model needs more boards, but it is faster
 FISHEYE_BORDER = 0.05       # share of the image size, corners near the border make the fisheye estimation unstable
 
+# Wide fisheye (more than ~160 deg, for example 190 deg): cv2.fisheye starts from the focal length max(w, h) / pi and
+# fails with "fabs(norm_u1) > 0". So the focal length and the principal point are first found with the pinhole model
+# on the corners near the image center, where the distortion is small. Corners too far from the optical axis can't be
+# modeled by cv2.fisheye (90 deg is behind the image plane), they are not used for the first estimation
+SEED_RADIUS = 0.4           # share of min(width, height) around the image center used for the pinhole estimation
+SEED_MIN_CORNERS = 8        # a board with fewer corners near the center is not used for it
+FISHEYE_MAX_ANGLE_DEG = 85  # corners further from the optical axis are not used
+
 
 def calibrate_intrinsics(data: CalibrationData) -> None:
     """
@@ -88,13 +96,58 @@ def _estimate_intrinsics(data: CalibrationData, camera: Camera, observations: li
             obs for obs in observations
             if np.all((obs.points_2d > FISHEYE_BORDER * size) & (obs.points_2d < (1 - FISHEYE_BORDER) * size))
         ]
-        points_3d = [data.boards[obs.board_id].points_3d[obs.corner_ids][None] for obs in observations]
-        points_2d = [obs.points_2d[None] for obs in observations]
-        flags = cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC | cv2.fisheye.CALIB_FIX_SKEW
+        matrix = _estimate_pinhole_seed(data, camera, observations)
+
+        # Equidistant model r = f * angle: keep the corners less than FISHEYE_MAX_ANGLE_DEG from the optical axis
+        max_radius = matrix[0, 0] * np.radians(FISHEYE_MAX_ANGLE_DEG)
+        points_3d, points_2d = [], []
+        for obs in observations:
+            is_kept = np.linalg.norm(obs.points_2d - matrix[:2, 2], axis=1) < max_radius
+            if is_kept.sum() >= SEED_MIN_CORNERS:
+                points_3d.append(data.boards[obs.board_id].points_3d[obs.corner_ids[is_kept]][None])
+                points_2d.append(obs.points_2d[is_kept][None])
+
+        flags = (
+            cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC | cv2.fisheye.CALIB_FIX_SKEW | cv2.fisheye.CALIB_USE_INTRINSIC_GUESS
+        )
         _, matrix, distortion, _, _ = cv2.fisheye.calibrate(
-            points_3d, points_2d, camera.image_size, np.eye(3), np.zeros(4), flags=flags
+            points_3d, points_2d, camera.image_size, matrix, np.zeros(4), flags=flags
         )
     camera.set_intrinsics(matrix, distortion)
+
+
+def _estimate_pinhole_seed(
+    data: CalibrationData, camera: Camera, observations: list[BoardObservation],
+) -> np.ndarray:
+    """
+    Estimate the focal length and the principal point with the pinhole model on the corners near the image center.
+
+    Returns:
+        3x3 camera matrix, the start of the fisheye estimation
+
+    Raises:
+        CalibrationError: If fewer than 3 boards have enough corners near the image center
+    """
+    size = np.array(camera.image_size)
+    center, radius = size / 2 - 0.5, SEED_RADIUS * size.min()
+    points_3d, points_2d = [], []
+    for obs in observations:
+        is_near = np.linalg.norm(obs.points_2d - center, axis=1) < radius
+        if is_near.sum() >= SEED_MIN_CORNERS:
+            points_3d.append(data.boards[obs.board_id].points_3d[obs.corner_ids[is_near]].astype(np.float32))
+            points_2d.append(obs.points_2d[is_near].astype(np.float32))
+    if len(points_3d) < 3:
+        raise CalibrationError(
+            f"{camera.name}: only {len(points_3d)} boards have {SEED_MIN_CORNERS} or more corners near the image "
+            f"center, at least 3 are needed to estimate the intrinsics. Take more images with the board in the center, "
+            f"or set \"cam_params_path\""
+        )
+    if len(points_3d) > MAX_BOARDS_BROWN:
+        chosen = data.rng.choice(len(points_3d), MAX_BOARDS_BROWN, replace=False)
+        points_3d, points_2d = [points_3d[i] for i in chosen], [points_2d[i] for i in chosen]
+
+    _, matrix, _, _, _ = cv2.calibrateCamera(points_3d, points_2d, camera.image_size, None, None)
+    return matrix
 
 
 def _estimate_board_poses(

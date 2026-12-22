@@ -10,13 +10,21 @@ The C++ version is in the [`legacy`](https://github.com/Neural-Sorcerer/MC-Calib
 
 ## Quick Start
 
-You need [conda](https://docs.conda.io/en/latest/miniconda.html). The calibration uses only `numpy` and `opencv`, `[analysis]` adds `matplotlib` and small libraries for the scripts that check the results.
+You need [conda](https://docs.conda.io/en/latest/miniconda.html). The default installation `[all]` has everything: the calibration, the scripts that check the results and the tests.
+For a smaller environment choose only what it needs:
+
+| Install                        | What you get                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `pip install -e ".[all]"`      | Everything (default)                                                               |
+| `pip install -e .`             | Only the calibration: `numpy` and `opencv`                                         |
+| `pip install -e ".[analysis]"` | The calibration and the scripts in `python_utils` (`matplotlib`, `pyyaml`, `tqdm`) |
+| `pip install -e ".[dev]"`      | The calibration and the tests (`pytest`)                                           |
 
 ```bash
 # 1. Install
 conda create -n mc-calib python=3.12
 conda activate mc-calib
-pip install -e ".[analysis]"
+pip install -e ".[all]"
 
 # 2. Calibrate. The results are saved to `save_path` of the config
 mc-calib calibrate configs/my_config.yml
@@ -159,14 +167,14 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
    python python_utils/calibration_metrics.py -d data/my_dataset/results
    ```
 
-   | Look at | Good result |
-   |---------|-------------|
-   | `Square side error`, `Board corner error` | Small enough for your task. The unit is the unit of `square_size` |
-   | `Scale error` | Close to 0 % |
-   | `Other cameras check` | Similar for all cameras. A camera with a big value doesn't agree with the others |
-   | `Charts/03_coverage.png` | Corners everywhere in the image, no big empty places |
-   | `Charts/04_common_boards.png` | Each camera has many common boards with other cameras |
-   | `Charts/05_frames.png` | No frames that are much worse than the others |
+   | Look at                                   | Good result                                                                      |
+   | ----------------------------------------- | -------------------------------------------------------------------------------- |
+   | `Square side error`, `Board corner error` | Small enough for your task. The unit is the unit of `square_size`                |
+   | `Scale error`                             | Close to 0 %                                                                     |
+   | `Other cameras check`                     | Similar for all cameras. A camera with a big value doesn't agree with the others |
+   | `Charts/03_coverage.png`                  | Corners everywhere in the image, no big empty places                             |
+   | `Charts/04_common_boards.png`             | Each camera has many common boards with other cameras                            |
+   | `Charts/05_frames.png`                    | No frames that are much worse than the others                                    |
 
    All numbers and charts are explained in [`python_utils/README.md`](python_utils/README.md).
 
@@ -201,17 +209,17 @@ Remove the bad frames or record more images, and calibrate again.
 
 All files are saved to `save_path`. Usually you need only the first one, `Details/` has the supporting files:
 
-| File | What is inside |
-|------|----------------|
-| `calibrated_cameras_data.yml` | **Main result.** For each camera: `camera_matrix`, `distortion_vector`, `distortion_type` (0: perspective, 1: fisheye), image size and `camera_pose_matrix` (4x4, moves a point from this camera to the first camera) |
-| `Details/calibrated_objects_data.yml` | 3D corners of each object. 5xN matrix, rows: x, y, z, board id, corner id |
-| `Details/calibrated_objects_pose_data.yml` | Pose of the object in each camera and frame. 6xN matrix, rows: rotation vector (3), translation (3) |
-| `Details/calibrated_boards_poses_data.yml` | Pose of each detected board in its camera. One line per board: camera, board, frame, 3x3 rotation, translation |
-| `Details/reprojection_error_data.yml` | Reprojection error of each corner, by frame and camera |
-| `Details/detected_keypoints_data.yml` | Detected corners. Write its path to `keypoints_path` to skip the detection next time |
-| `Detection/`, `Reprojection/` | Images with the detected and projected corners |
-| `Details/metrics.json`, `Charts/*.png` | Saved by `calibration_metrics.py` |
-| `Charts/cameras_3d.html` | Saved by `show_cameras.py`, open it in any browser |
+| File                                       | What is inside                                                                                                                                                                                                        |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calibrated_cameras_data.yml`              | **Main result.** For each camera: `camera_matrix`, `distortion_vector`, `distortion_type` (0: perspective, 1: fisheye), image size and `camera_pose_matrix` (4x4, moves a point from this camera to the first camera) |
+| `Details/calibrated_objects_data.yml`      | 3D corners of each object. 5xN matrix, rows: x, y, z, board id, corner id                                                                                                                                             |
+| `Details/calibrated_objects_pose_data.yml` | Pose of the object in each camera and frame. 6xN matrix, rows: rotation vector (3), translation (3)                                                                                                                   |
+| `Details/calibrated_boards_poses_data.yml` | Pose of each detected board in its camera. One line per board: camera, board, frame, 3x3 rotation, translation                                                                                                        |
+| `Details/reprojection_error_data.yml`      | Reprojection error of each corner, by frame and camera                                                                                                                                                                |
+| `Details/detected_keypoints_data.yml`      | Detected corners. Write its path to `keypoints_path` to skip the detection next time                                                                                                                                  |
+| `Detection/`, `Reprojection/`              | Images with the detected and projected corners                                                                                                                                                                        |
+| `Details/metrics.json`, `Charts/*.png`     | Saved by `calibration_metrics.py`                                                                                                                                                                                     |
+| `Charts/cameras_3d.html`                   | Saved by `show_cameras.py`, open it in any browser                                                                                                                                                                    |
 
 The unit of all distances is the unit of `square_size` in the config.
 

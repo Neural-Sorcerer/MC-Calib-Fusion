@@ -16,6 +16,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest"]
 analysis = ["matplotlib", "pyyaml", "tqdm"]  # for the scripts in python_utils
+all = ["mc-calib[analysis,dev]"]  # everything, the default installation
 
 [project.scripts]
 mc-calib = "mc_calib.main:main"
