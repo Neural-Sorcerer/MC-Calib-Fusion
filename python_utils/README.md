@@ -13,28 +13,28 @@ Install their libraries and run them from the root of the repository: `pip insta
 
     It prints the tables and saves them to `Details/metrics.json` in each folder. Distances have the unit of `square_size`.
 
-    | Number | What it means |
-    |--------|---------------|
-    | Reprojection error | The error of the calibration on its own corners, the same as in the log |
-    | Square side error | Each corner is triangulated to 3D. How wrong is the length of a square side |
-    | Board corner error | How far the 3D corners are from the real flat board |
-    | Scale error | All distances are too long (+) or too short (-) |
+    | Number              | What it means                                                                                                                                                                                                      |
+    | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+    | Reprojection error  | The error of the calibration on its own corners, the same as in the log                                                                                                                                            |
+    | Square side error   | Each corner is triangulated to 3D. How wrong is the length of a square side                                                                                                                                        |
+    | Board corner error  | How far the 3D corners are from the real flat board                                                                                                                                                                |
+    | Scale error         | All distances are too long (+) or too short (-)                                                                                                                                                                    |
     | Other cameras check | The corner is found in 3D without this camera, then compared with what this camera sees. A big value: this camera **or** its neighbors have a wrong pose or intrinsics. It needs corners seen by 3 or more cameras |
-    | Coverage | Part of the image that has corners. A small value: the distortion is not reliable at the empty places |
+    | Coverage            | Part of the image that has corners. A small value: the distortion is not reliable at the empty places                                                                                                              |
 
     A calibration looks better on its own corners. So the best check is a new recording that was not used for any of the
     compared calibrations: give its `detected_keypoints_data.yml` to `--keypoints`.
 
     If matplotlib is installed (`pip install matplotlib`), it also draws charts to `Charts/` in each folder:
 
-    | Chart | What to look for |
-    |-------|------------------|
-    | `01_reprojection.png` | A camera with a much bigger error than the others |
-    | `02_accuracy_3d.png` | The error in 3D, how it grows with the distance, which camera doesn't agree with the others |
-    | `03_coverage.png` | Empty places in the images: move the board there next time |
-    | `04_common_boards.png` | Pairs of cameras with few common boards: their relative position is weak |
-    | `05_frames.png` | Bad frames. The number is the frame in the log and in `Reprojection/` |
-    | `06_distortion.png` | Each camera alone. The error grows to the image border: the distortion can be wrong |
+    | Chart                  | What to look for                                                                            |
+    | ---------------------- | ------------------------------------------------------------------------------------------- |
+    | `01_reprojection.png`  | A camera with a much bigger error than the others                                           |
+    | `02_accuracy_3d.png`   | The error in 3D, how it grows with the distance, which camera doesn't agree with the others |
+    | `03_coverage.png`      | Empty places in the images: move the board there next time                                  |
+    | `04_common_boards.png` | Pairs of cameras with few common boards: their relative position is weak                    |
+    | `05_frames.png`        | Bad frames. The number is the frame in the log and in `Reprojection/`                       |
+    | `06_distortion.png`    | Each camera alone. The error grows to the image border: the distortion can be wrong         |
 
     What it can't see: a wrong `square_size` in the config, and the position of cameras that never see the same corners.
 

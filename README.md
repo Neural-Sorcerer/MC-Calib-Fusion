@@ -10,15 +10,7 @@ The C++ version is in the [`legacy`](https://github.com/Neural-Sorcerer/MC-Calib
 
 ## Quick Start
 
-You need [conda](https://docs.conda.io/en/latest/miniconda.html). The default installation `[all]` has everything: the calibration, the scripts that check the results and the tests.
-For a smaller environment choose only what it needs:
-
-| Install                        | What you get                                                                       |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| `pip install -e ".[all]"`      | Everything (default)                                                               |
-| `pip install -e .`             | Only the calibration: `numpy` and `opencv`                                         |
-| `pip install -e ".[analysis]"` | The calibration and the scripts in `python_utils` (`matplotlib`, `pyyaml`, `tqdm`) |
-| `pip install -e ".[dev]"`      | The calibration and the tests (`pytest`)                                           |
+You need [conda](https://docs.conda.io/en/latest/miniconda.html).
 
 ```bash
 # 1. Install
@@ -47,7 +39,7 @@ python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/n
 python python_utils/show_cameras.py -d data/my_dataset/results
 ```
 
-Steps 2, 3 and 7 are explained in [Calibration Steps](#calibration-steps), steps 4-6 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional).
+Steps 2 and 3 are explained in [Calibration Steps](#calibration-steps), steps 4-6 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional), step 7 in [Look at the Cameras in 3D](#look-at-the-cameras-in-3d).
 
 ## How It Works
 
@@ -99,29 +91,43 @@ Start with [`pipeline.py`](src/mc_calib/pipeline.py), it runs the steps one by o
 
 ```text
 src/mc_calib/
-├── main.py         command line
-├── config.py       reads configs/*.yml
-├── console.py      colors and layout of the log
-├── pipeline.py     <- start here: runs the 6 steps and saves the results
-├── steps/          one file per step of the diagram
-├── models/         what we calibrate: board, camera, 3D object, camera group
-├── geometry/       math: poses, projection, PnP, hand-eye, bundle adjustment
-└── files/          reading and writing of images and yml files
+├── main.py         # command line
+├── config.py       # reads configs/*.yml
+├── console.py      # colors and layout of the log
+├── pipeline.py     # <- start here: runs the 6 steps and saves the results
+├── steps/          # one file per step of the diagram
+├── models/         # what we calibrate: board, camera, 3D object, camera group
+├── geometry/       # math: poses, projection, PnP, hand-eye, bundle adjustment
+└── files/          # reading and writing of images and yml files
 
-python_utils/       scripts to check the results
+python_utils/       # scripts to check the results
 ```
 
 Names of the poses say what they do: `camera_from_board` moves a point from the board to the camera, so `camera_from_board = camera_from_object @ object_from_board`.
 
 ## Calibration Steps
 
-1. **Generate and print the boards**
+1. **Make the boards**
 
-   ```bash
-   mc-calib create-boards configs/backup/charuco_generate.yml
-   ```
+   Generate them with the [calib.io pattern generator](https://calib.io/pages/camera-calibration-pattern-generator), one PDF per board, and give the PDFs to a manufacturer with the material you prefer.
+   For two boards of 7x7 squares, 100 mm each:
 
-   The images are saved to `charuco_boards/`. A printed board must be perfectly flat, without bends and waves.
+   | Setting | Board 0 | Board 1 |
+   |---------|---------|---------|
+   | Target Type | ChArUco | ChArUco |
+   | Board Width / Height | 800 / 800 mm | 800 / 800 mm |
+   | Dictionary | DICT_6X6 | DICT_6X6 |
+   | ChArUco Legacy | off | off |
+   | Start ID | **0** | **24** |
+   | Rows / Columns | 7 / 7 | 7 / 7 |
+   | Checker Width | 100 mm | 100 mm |
+
+   - **More boards**: Start ID of the next board = Start ID of this board + `rows * columns / 2`, rounded down. For five 7x7 boards: 0, 24, 48, 72, 96.
+   - **Other size**: use a Checker Width divisible by 4 mm, so that the marker is exactly 75% of the square, as in the configs.
+   - **Manufacturer**: ask for a stiff and matte material, and a perfectly flat board, without bends and waves. The PDF must be printed at 100% scale ("Fit to Page" off) and without rasterisation.
+     Send the sizes too, so that they can check the result: board 800 x 800 mm, pattern 700 x 700 mm, square 100 mm, marker 75 mm, white margin 50 mm.
+   - **Finished board**: measure a square and write its real size to `square_size` of the config.
+   - **Something more complex**, for example a target visible from several sides: fix several boards together as one rigid rig. Each board needs its own Start ID. Don't measure how they are placed, the calibration finds it from images where two or more boards are visible together.
 
 2. **Collect the images**
 
@@ -131,14 +137,14 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
 
    ```text
    data/my_dataset/
-   ├── images/                 root_path in the config
-   │   ├── cam_0/              folder name = camera name
-   │   │   ├── 00000.png       same name in all cameras = same time
+   ├── images/                 # root_path in the config
+   │   ├── cam_0/              # folder name = camera name
+   │   │   ├── 00000.png       # same name in all cameras = same time
    │   │   └── 00001.png
    │   └── DMS_sr00123/
    │       ├── 00000.png
    │       └── 00001.png
-   └── results/                save_path in the config, created by the calibration
+   └── results/                # save_path in the config, created by the calibration
    ```
 
    - **Folders**: list them in `camera_names`. Use only latin letters, digits, `_` and `-`, and start with a letter or `_`. The first camera is the origin of all poses.
@@ -189,16 +195,7 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
 
    All numbers and charts are explained in [`python_utils/README.md`](python_utils/README.md).
 
-7. **Look at the cameras in 3D**
-
-   ```bash
-   python python_utils/show_cameras.py -d data/my_dataset/results
-   ```
-
-   The page opens in the browser. Check that the cameras are where they really are and look in the right direction.
-   Click a camera to see the distances to the others, and compare one or two of them with a tape measure. This is the only check that can find a wrong `square_size`.
-
-8. **Compare several calibrations** (optional)
+7. **Compare several calibrations** (optional)
 
    A calibration looks better on its own images, so compare them on a new recording that none of them used:
 
@@ -253,6 +250,10 @@ python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
 python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/new_capture
 ```
 
+Images of `create-patterns`, each TV has its own board:
+
+![Each TV has its own board](docs/images/tv_patterns.png)
+
 | Pattern on the TVs (`tv_pattern`) | Which TV is it                                         | Partly visible board |
 | --------------------------------- | ------------------------------------------------------ | -------------------- |
 | `charuco`                         | Each TV shows its own board (`board` in the config)    | Yes                  |
@@ -270,6 +271,11 @@ python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/n
 | `TVs_markers/z_debug/<camera>.jpg`             | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
 
 A camera that disagrees with the others on a target (more than 5 px) is left out of its pose and reported.
+
+Images of `map`, a part of one of them: the outlines are exactly on the wall markers and TVs.
+
+![Wall markers and TVs with their outlines](docs/images/tvs_markers.jpg)
+
 `check` compares each camera with the map: the shift is given in mm on a point at `at_distance_mm`, the worst
 place (a TV, a sheet of markers) counts. A TV or marker that moved is reported and not held against the cameras.
 
@@ -281,7 +287,25 @@ place (a TV, a sheet of markers) counts. A TV or marker that moved is reported a
 The images of the last check are in `TVs_markers_health_check/` of `save_path` (same folders as `TVs_markers/`): if a camera moved, all
 its red points (where the map says) are shifted the same way from the green ones (detected). Each check replaces them.
 The frame around an image is the status of its camera: green OK, orange WARN, red FAIL, gray not checked.
+
+Here the camera on the right was turned by only 0.5°. A red point without a green one near it was just not found in this image:
+
+![A camera that is OK and a camera that moved](docs/images/health_check.jpg)
+
 Exit code: 0 all OK, 1 a warning or a camera that sees no target, 2 a camera failed, 3 could not run.
+
+## Look at the Cameras in 3D
+
+```bash
+python python_utils/show_cameras.py -d data/my_dataset/results
+```
+
+The page opens in the browser. Check that the cameras are where they really are and look in the right direction.
+Click a camera to see the distances to the others, and compare one or two of them with a tape measure. This is the only check that can find a wrong `square_size`.
+
+![The cameras in 3D](docs/images/cameras_3d.png)
+
+The TVs (blue) and wall markers (yellow) are drawn only if `mc_calib.scene map` found them.
 
 ## Tests
 
