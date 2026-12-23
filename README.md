@@ -223,6 +223,43 @@ All files are saved to `save_path`. Usually you need only the first one, `Detail
 
 The unit of all distances is the unit of `square_size` in the config.
 
+## TVs, Wall Markers and Health Check (optional)
+
+`mc_calib.scene` is a separate tool for a calibrated rig: it is not used by the calibration and needs no extra packages.
+Its config describes what the TVs show and which markers are on the walls: [configs/scene_gtlab.yml](configs/scene_gtlab.yml).
+A capture is the same as for the calibration: one folder per camera (`cam_0/00000.png`, ...), a few images of a still scene.
+
+```bash
+# 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py)
+python -m mc_calib.scene create-patterns configs/scene_gtlab.yml -o tv_patterns
+
+# 2. After the calibration: capture the TVs with their boards and the wall markers, find their poses
+python -m mc_calib.scene map configs/scene_gtlab.yml /path/to/capture
+
+# 3. Any time later: capture 1-3 images per camera, check that no camera moved
+python -m mc_calib.scene check configs/scene_gtlab.yml /path/to/capture
+```
+
+| Pattern on the TVs (`tv_pattern`) | Which TV is it                                         | Partly visible board |
+| --------------------------------- | ------------------------------------------------------ | -------------------- |
+| `charuco`                         | Each TV shows its own board (`board` in the config)    | Yes                  |
+| `apriltag`                        | Each TV shows its own tag ids                          | Yes                  |
+| `checkerboard`                    | From the board size and the x of the TV (`tv_x_order`) | No, the whole board  |
+
+`map` writes two files next to `calibrated_cameras_data.yml` (or to `-o`). The cameras are copied unchanged:
+
+| File                                           | What is inside                                                                                                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calibrated_cameras_data_with_TVs.yml`         | Cameras + `tv_N`: screen size in px and mm, `square_size_mm`, `num_square_width/height` and `camera_pose_matrix` (TV to first camera; origin: top-left corner of the board, x right, y down, z into the screen) |
+| `calibrated_cameras_data_with_TVs_markers.yml` | The same + `marker_<dictionary>_<id>`: dictionary, id, `size_mm` and `camera_pose_matrix` (origin: center of the marker, z into the wall)                                                                       |
+| `Scene/<camera>/`                              | Images of the capture: detected points (green), points projected from the pose (red), outline, axes and error of each TV and marker                                                                             |
+| `Scene/debug/<camera>.jpg`                     | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
+
+A camera that disagrees with the others on a target (more than 5 px) is left out of its pose and reported.
+`check` compares each camera with the map: the error is the shift it causes on a point at `at_distance_mm`, the worst
+place (a TV, a sheet of markers) counts. A TV or marker that moved is reported and not held against the cameras.
+Exit code: 0 all OK, 1 a warning or a camera that sees no target, 2 a camera failed, 3 could not run.
+
 ## Tests
 
 ```bash

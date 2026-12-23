@@ -1,0 +1,63 @@
+%YAML:1.0
+---
+# Scene of the GT-LAB rig: the TVs and the wall markers. Used by `python -m mc_calib.scene` after the calibration
+calibration_path: "../data/lab_2026_12_01/results/calibrated_cameras_data.yml"  # relative to this config
+max_frames: 8                   # images used per camera, spread over the capture
+
+######################################## TVs ###################################################
+tv_pattern: "charuco"           # what the TVs show: charuco | checkerboard | apriltag
+num_square_width: 16
+num_square_height: 9
+charuco_dictionary: "DICT_5X5_1000"             # the same boards as checker.py
+charuco_marker_ratio: 0.75                      # marker side / square side
+apriltag_dictionary: "DICT_APRILTAG_36h11"      # 144 tags per board, see `create-patterns`
+
+# Names and left / right as seen by a person facing the TVs (the same as tv_camera_setup of Gaze-Inference-Demo).
+# board: which board the TV shows, ids of board k: (k - 1) * 72 ... k * 72 - 1. Run checker.py with --board <board>
+# The boards below are as recorded in data/tv_markers_calib (2026-12-01): tv_1 shows board 3, tv_2 board 1, tv_3 board 2
+tv_x_order: "decreasing"       # checkerboard only: cam_0 faces the viewers, so its x falls from tv_1 (left) to tv_3
+tvs:
+   - name: "tv_1"
+     note: "small TV on the left side"
+     board: 3
+     width_px: 1920
+     height_px: 1080
+     width_mm: 1440
+     height_mm: 810
+   - name: "tv_2"
+     note: "big TV in the middle"
+     board: 1
+     width_px: 1920
+     height_px: 1080
+     width_mm: 1680
+     height_mm: 945
+   - name: "tv_3"
+     note: "small TV on the right side"
+     board: 2
+     width_px: 1920
+     height_px: 1080
+     width_mm: 1440
+     height_mm: 810
+
+######################################## Wall markers ##########################################
+# size_mm: side of the black square. Measured with the rig on 2026-12-01 (rigcal): 160.3 and 150.1 mm
+markers:
+   - dictionary: "DICT_APRILTAG_25h9"
+     ids: [0, 1, 2, 3, 4, 9]
+     size_mm: 160
+     place: "pillar, upper sheet"
+   - dictionary: "DICT_APRILTAG_25h9"
+     ids: [5, 6, 7, 8]
+     size_mm: 160
+     place: "pillar, lower sheet"
+   - dictionary: "DICT_4X4_50"
+     ids: [0, 1, 2, 3]
+     size_mm: 150
+     place: "right-wall poster"
+
+######################################## Health check ##########################################
+# A camera is judged by the shift it causes on a point at this distance.
+# rigcal on 2026-12-01: sound cameras 2-8 mm, bad ones 12-50 mm
+at_distance_mm: 3000
+warn_mm: 8
+fail_mm: 12

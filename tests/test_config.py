@@ -18,7 +18,7 @@ ROOT = Path(__file__).parents[1]
 
 @pytest.mark.parametrize("path", [
     path for path in [*ROOT.glob("configs/**/*.yml"), *ROOT.glob("tests/**/*.yml")]
-    if path.name != "charuco_generate.yml"
+    if path.name != "charuco_generate.yml" and not path.name.startswith("scene_")   # scene configs: tests/scene
 ], ids=lambda path: path.stem)
 def test_all_configs_can_be_loaded(path: Path) -> None:
     """Every config of the repository is valid, and its paths point to the `data` folder of the repository."""

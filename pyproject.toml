@@ -20,6 +20,7 @@ all = ["mc-calib[analysis,dev]"]  # everything, the default installation
 
 [project.scripts]
 mc-calib = "mc_calib.main:main"
+mc-calib-scene = "mc_calib.scene.main:main"   # TVs, wall markers, health check
 
 [tool.setuptools.packages.find]
 where = ["src"]
