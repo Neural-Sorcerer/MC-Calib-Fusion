@@ -112,15 +112,15 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
    Generate them with the [calib.io pattern generator](https://calib.io/pages/camera-calibration-pattern-generator), one PDF per board, and give the PDFs to a manufacturer with the material you prefer.
    For two boards of 7x7 squares, 100 mm each:
 
-   | Setting | Board 0 | Board 1 |
-   |---------|---------|---------|
-   | Target Type | ChArUco | ChArUco |
+   | Setting              | Board 0      | Board 1      |
+   | -------------------- | ------------ | ------------ |
+   | Target Type          | ChArUco      | ChArUco      |
    | Board Width / Height | 800 / 800 mm | 800 / 800 mm |
-   | Dictionary | DICT_6X6 | DICT_6X6 |
-   | ChArUco Legacy | off | off |
-   | Start ID | **0** | **24** |
-   | Rows / Columns | 7 / 7 | 7 / 7 |
-   | Checker Width | 100 mm | 100 mm |
+   | Dictionary           | DICT_6X6     | DICT_6X6     |
+   | ChArUco Legacy       | off          | off          |
+   | Start ID             | **0**        | **24**       |
+   | Rows / Columns       | 7 / 7        | 7 / 7        |
+   | Checker Width        | 100 mm       | 100 mm       |
 
    - **More boards**: Start ID of the next board = Start ID of this board + `rows * columns / 2`, rounded down. For five 7x7 boards: 0, 24, 48, 72, 96.
    - **Other size**: use a Checker Width divisible by 4 mm, so that the marker is exactly 75% of the square, as in the configs.
@@ -262,13 +262,13 @@ Images of `create-patterns`, each TV has its own board:
 
 `map` writes two files to `save_path` (or to `-o`). The cameras are copied unchanged:
 
-| File                                           | What is inside                                                                                                                                                                                                  |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| File                                           | What is inside                                                                                                                                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `calibrated_cameras_data_with_TVs.yml`         | Cameras + `tv_N`: screen size in px and mm, `square_size_mm`, `num_square_width/height` and `camera_pose_matrix` (TV to first camera; origin: top-left corner of the screen, x right, y down, z into the screen) |
-| `calibrated_cameras_data_with_TVs_markers.yml` | The same + `marker_<dictionary>_<id>`: dictionary, id, `size_mm` and `camera_pose_matrix` (origin: center of the marker, z into the wall)                                                                       |
+| `calibrated_cameras_data_with_TVs_markers.yml` | The same + `marker_<dictionary>_<id>`: dictionary, id, `size_mm` and `camera_pose_matrix` (origin: center of the marker, z into the wall)                                                                        |
 | `Details/detected_TVs_markers_data.yml`        | Where each camera saw the points of the TVs and markers, `check` compares the new images with it                                                                                                                 |
-| `TVs_markers/<camera>/`                        | Images of the capture: detected points (green), all points projected from the pose (red), outline (cyan: not detected here), axes, error                                                                           |
-| `TVs_markers/z_debug/<camera>.jpg`             | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
+| `TVs_markers/<camera>/`                        | Images of the capture: detected points (green), all points projected from the pose (red), outline (cyan: not detected here), axes, error                                                                         |
+| `TVs_markers/z_debug/<camera>.jpg`             | The first of these images of every camera in one folder, to look through them fast                                                                                                                               |
 
 A camera that disagrees with the others on a target (more than 5 px) is left out of its pose and reported.
 
@@ -279,9 +279,9 @@ Images of `map`, a part of one of them: the outlines are exactly on the wall mar
 `check` compares each camera with the map: the shift is given in mm on a point at `at_distance_mm`, the worst
 place (a TV, a sheet of markers) counts. A TV or marker that moved is reported and not held against the cameras.
 
-| Column of `check`      | Compares the detected points with                                              | On the images of `map`                  |
-| ---------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
-| `shift mm`, `shift px` | the points detected in the images of `map` (`worst place`). Gives the status   | 0                                       |
+| Column of `check`      | Compares the detected points with                                               | On the images of `map`                  |
+| ---------------------- | ------------------------------------------------------------------------------- | --------------------------------------- |
+| `shift mm`, `shift px` | the points detected in the images of `map` (`worst place`). Gives the status    | 0                                       |
 | `error mm`, `error px` | the points projected with the calibration. Gives the status if the shift is `-` | a few mm: the errors of the calibration |
 
 The images of the last check are in `TVs_markers_health_check/` of `save_path` (same folders as `TVs_markers/`): if a camera moved, all

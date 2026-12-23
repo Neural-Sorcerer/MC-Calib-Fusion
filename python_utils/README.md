@@ -1,4 +1,6 @@
-Scripts to check the calibration results. The order of all steps is in the [main README](../README.md#calibration-steps).
+# Scripts to check the calibration results
+
+The order of all steps is in the [main README](../README.md#calibration-steps).
 Install their libraries and run them from the root of the repository: `pip install -e ".[analysis]"`
 
 - **`calibration_metrics.py`: how good is a calibration, and which one is better**
