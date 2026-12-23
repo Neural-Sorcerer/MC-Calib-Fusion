@@ -15,6 +15,7 @@ from mc_calib.errors import CalibrationError
 from mc_calib.files.yaml_file import read_yaml, write_yaml
 from mc_calib.geometry.poses import make_pose, rotation_angle_deg
 from mc_calib.scene import health, images, mapping
+from mc_calib.scene import reference as reference_module
 from mc_calib.scene.config import SceneConfig
 from mc_calib.scene.fitting import fit_target
 from mc_calib.scene.mapping import IMAGES_FOLDER_NAME, MARKERS_FILE_NAME, TVS_FILE_NAME, map_scene
@@ -31,13 +32,30 @@ from tests.synthetic import rotation_y
 
 
 ROOT = Path(__file__).parents[2]
+LAB_CONFIG = next(ROOT.glob("configs/*tvs_markers*.yml"))
 
 
 def test_lab_config_can_be_loaded() -> None:
     """The scene config of the lab is valid."""
-    config = SceneConfig.load(ROOT / "configs/scene_gtlab.yml")
+    config = SceneConfig.load(LAB_CONFIG)
     assert [tv.name for tv in config.tvs] == ["tv_1", "tv_2", "tv_3"]
     assert len(all_targets(config)) == 3 + 14
+    assert ROOT / "data" in config.root_path.resolve().parents
+    assert ROOT / "data" in config.save_path.resolve().parents
+
+
+def test_paths_of_the_config(tmp_path: Path) -> None:
+    """The paths are relative to the config. Without save_path the files go next to the calibration file."""
+    raw = read_yaml(LAB_CONFIG)
+    raw.update(calibration_path="results/cameras.yml", root_path="images", save_path="scene")
+    write_yaml(tmp_path / "scene.yml", raw)
+    config = SceneConfig.load(tmp_path / "scene.yml")
+    assert (config.root_path, config.save_path) == (tmp_path / "images", tmp_path / "scene")
+
+    del raw["root_path"], raw["save_path"]
+    write_yaml(tmp_path / "scene.yml", raw)
+    config = SceneConfig.load(tmp_path / "scene.yml")
+    assert (config.root_path, config.save_path) == (None, tmp_path / "results")
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -51,7 +69,7 @@ def test_lab_config_can_be_loaded() -> None:
 ])
 def test_wrong_config(tmp_path: Path, changes: dict, message: str) -> None:
     """A wrong scene config is refused with a message that names the problem."""
-    raw = read_yaml(ROOT / "configs/scene_gtlab.yml")
+    raw = read_yaml(LAB_CONFIG)
     write_yaml(tmp_path / "scene.yml", {**raw, **changes})
     with pytest.raises(CalibrationError, match=message):
         SceneConfig.load(tmp_path / "scene.yml")
@@ -153,6 +171,94 @@ def test_checkerboard_names_follow_tv_x_order() -> None:
         assert fits[left].pose[0, 3] < fits[right].pose[0, 3], order
 
 
+def test_shift_is_zero_on_the_images_of_the_map(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The shift is 0 on the same data and the angle of a camera that turned. A TV with a new pattern is left out."""
+    cameras = make_cameras()
+    write_calibration(tmp_path / "calibrated_cameras_data.yml", cameras)
+    config = make_scene_config(tmp_path / "calibrated_cameras_data.yml")
+    poses = target_poses(config)
+    monkeypatch.setattr(mapping, "detect_scene", lambda *args: simulate_sightings(config, cameras, poses))
+    map_scene(config, tmp_path / "capture")
+
+    def shifts(true_cameras) -> dict[str, list[str]]:
+        """Run the check, return "shift mm" and "shift px" of each camera from the table."""
+        monkeypatch.setattr(health, "detect_scene", lambda *args: simulate_sightings(config, true_cameras, poses))
+        caplog.clear()
+        with caplog.at_level("INFO"):
+            health.check_scene(config, tmp_path / "capture", tmp_path / MARKERS_FILE_NAME)
+        rows = [message.split() for message in caplog.messages if message.startswith("cam_")]
+        return {row[0]: row[3:5] for row in rows}
+
+    assert shifts(cameras) == {name: ["0.0", "0.00"] for name in cameras}
+
+    turned = dict(cameras)      # by 0.5 degree: 26.2 mm at 3 m
+    turned["cam_1"] = replace(cameras["cam_1"], ref_from_camera=cameras["cam_1"].ref_from_camera @ make_pose(
+        rotation_y(0.5), np.zeros(3)))
+    found = shifts(turned)
+    assert found["cam_0"] == ["0.0", "0.00"] and float(found["cam_1"][0]) == pytest.approx(26.2, abs=1.5)
+
+    reference = reference_module.load_reference(
+        tmp_path / reference_module.REFERENCE_FILE, replace(config, num_square_width=9, num_square_height=5))
+    assert reference and not any(target.startswith("tv_") for _, target in reference)
+
+
+def test_status_comes_from_the_shift(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A camera with a wrong calibration that did not move since the map is OK, with a warning."""
+    cameras = make_cameras()
+    turned = dict(cameras)
+    turned["cam_1"] = replace(cameras["cam_1"], ref_from_camera=cameras["cam_1"].ref_from_camera @ make_pose(
+        rotation_y(0.5), np.zeros(3)))
+    write_calibration(tmp_path / "calibrated_cameras_data.yml", cameras)
+    config = make_scene_config(tmp_path / "calibrated_cameras_data.yml")
+    sightings = simulate_sightings(config, turned, target_poses(config))
+    monkeypatch.setattr(mapping, "detect_scene", lambda *args: sightings)
+    monkeypatch.setattr(health, "detect_scene", lambda *args: sightings)
+    map_scene(config, tmp_path / "capture")
+
+    statuses = health.check_scene(config, tmp_path / "capture", tmp_path / MARKERS_FILE_NAME)
+
+    assert set(statuses.values()) == {"OK"}
+    assert any(message.startswith("cam_1 did not move") for message in caplog.messages)
+
+
+def test_check_saves_its_images_and_removes_the_old_ones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the images of the last check stay, the color of their frame is the status of the camera."""
+    cameras = make_cameras()
+    for name in cameras:
+        (tmp_path / "capture" / name).mkdir(parents=True)
+        cv2.imwrite(str(tmp_path / "capture" / name / "00000.png"), np.zeros(IMAGE_SIZE[::-1], np.uint8))
+    write_calibration(tmp_path / "calibrated_cameras_data.yml", cameras)
+    config = make_scene_config(tmp_path / "calibrated_cameras_data.yml")
+    sightings = simulate_sightings(config, cameras, target_poses(config))
+    monkeypatch.setattr(mapping, "detect_scene", lambda *args: sightings)
+    map_scene(config, tmp_path / "capture")
+    turned = dict(cameras)          # cam_1 turned by 0.5 degree, cam_2 sees nothing
+    turned["cam_1"] = replace(cameras["cam_1"], ref_from_camera=cameras["cam_1"].ref_from_camera @ make_pose(
+        rotation_y(0.5), np.zeros(3)))
+    new_sightings = [s for s in simulate_sightings(config, turned, target_poses(config)) if s.camera != "cam_2"]
+    monkeypatch.setattr(health, "detect_scene", lambda *args: new_sightings)
+    folder = tmp_path / health.IMAGES_FOLDER_NAME
+    old_image = folder / "cam_0" / "00007.jpg"
+    old_image.parent.mkdir(parents=True)
+    old_image.touch()
+
+    health.check_scene(config, tmp_path / "capture", tmp_path / MARKERS_FILE_NAME, folder)
+
+    assert not old_image.exists()
+    for name, status in [("cam_0", health.OK), ("cam_1", health.FAIL), ("cam_2", health.NOT_CHECKED)]:
+        for path in (folder / name / "00000.jpg", folder / "z_debug" / f"{name}.jpg"):
+            corner = cv2.imread(str(path))[-3, 3].astype(int)       # on the frame
+            assert np.abs(corner - health.FLAG_COLORS[status]).max() < 10, path
+
+
 def test_check_finds_a_moved_camera_and_a_moved_tv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A camera that turned fails, a TV that was pushed is reported and does not make the cameras fail."""
     cameras = make_cameras()
@@ -179,6 +285,12 @@ def test_check_finds_a_moved_camera_and_a_moved_tv(tmp_path: Path, monkeypatch: 
         rotation_y(0.5), np.zeros(3)))
     code, statuses = check(turned, poses)
     assert code == 2 and statuses == {"cam_0": "OK", "cam_1": "FAIL", "cam_2": "OK"}
+
+    # The same without the reference points: the status comes from the error
+    reference_path = tmp_path / reference_module.REFERENCE_FILE
+    reference_path.rename(tmp_path / "hidden.yml")
+    assert check(turned, poses) == (2, {"cam_0": "OK", "cam_1": "FAIL", "cam_2": "OK"})
+    (tmp_path / "hidden.yml").rename(reference_path)
 
     # tv_2 pushed by 50 mm: the cameras are fine
     pushed = {**poses, "tv_2": make_pose(poses["tv_2"][:3, :3], poses["tv_2"][:3, 3] + [50, 0, 0])}

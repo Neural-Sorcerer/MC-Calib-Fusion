@@ -52,11 +52,12 @@ def save_scene_images(
     fits: dict[str, TargetFit],
     sightings: list[Sighting],
     folder: Path,
+    flags: dict[str, tuple[str, tuple[int, int, int]]] | None = None,
 ) -> None:
     """
     Save the images of the capture with every located target in view drawn on them, one folder per camera.
 
-    The first image of each camera is also saved as debug/<camera>.jpg.
+    The first image of each camera is also saved as z_debug/<camera>.jpg.
 
     Args:
         config: Scene config
@@ -66,6 +67,7 @@ def save_scene_images(
         fits: Poses of the located targets
         sightings: What each camera detected, the checkerboards already named
         folder: Output folder
+        flags: Text and color (BGR) of the frame around the images of each camera. None: no frame
     """
     seen = {(sighting.camera, sighting.target): sighting for sighting in sightings}
     outlines = {name: _outline(config, target) for name, target in targets.items() if name in fits}
@@ -87,6 +89,8 @@ def save_scene_images(
             for target in in_view:
                 _draw_target(image, cameras[name], targets[target], fits[target], seen.get((name, target)),
                              outlines[target], scale)
+            if flags is not None:
+                image = _add_flag(image, *flags[name], scale)
             cv2.imwrite(str(folder / name / f"{path.stem}.jpg"), image, JPEG_PARAMS)
             if i == 0:
                 cv2.imwrite(str(folder / DEBUG_FOLDER_NAME / f"{name}.jpg"), image, JPEG_PARAMS)
@@ -184,6 +188,15 @@ def _draw_target(
         position = (int(visible[:, 0].mean()) - 80 * scale, int(visible[:, 1].max()) + 50 * scale)
         text_color = (255, 255, 255) if color == OUTLINE else color
         _put_label(image, f"{target.name}  {status}", position, text_color, scale)
+
+
+def _add_flag(image: np.ndarray, text: str, color: tuple[int, int, int], scale: int) -> np.ndarray:
+    """Return the image with a colored frame and a text bar above it, outside of the image to hide nothing."""
+    side, top = 8 * scale, 40 * scale
+    framed = cv2.copyMakeBorder(image, top, side, side, side, cv2.BORDER_CONSTANT, value=color)
+    position = 2 * side, top - 12 * scale
+    cv2.putText(framed, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.9 * scale, (255, 255, 255), 2 * scale, cv2.LINE_AA)
+    return framed
 
 
 def _put_label(

@@ -64,6 +64,8 @@ class SceneConfig:
     """Everything the scene tool needs to know."""
 
     calibration_path: Path
+    root_path: Path | None      # images for `map`, one folder per camera
+    save_path: Path             # folder of the scene files
     max_frames: int
 
     # TVs
@@ -108,8 +110,11 @@ class SceneConfig:
         if not raw.get("calibration_path"):
             raise CalibrationError("\"calibration_path\" is required in the scene config")
 
+        calibration_path = config_path.parent / raw["calibration_path"]
         config = cls(
-            calibration_path=config_path.parent / raw["calibration_path"],
+            calibration_path=calibration_path,
+            root_path=config_path.parent / raw["root_path"] if raw.get("root_path") else None,
+            save_path=config_path.parent / raw["save_path"] if raw.get("save_path") else calibration_path.parent,
             max_frames=int(raw.get("max_frames", 8)),
             tv_pattern=raw.get("tv_pattern", CHARUCO),
             num_square_width=int(raw.get("num_square_width", 16)),

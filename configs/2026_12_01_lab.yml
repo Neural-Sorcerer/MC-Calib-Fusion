@@ -21,14 +21,14 @@ square_size_per_board: []
 # intrinsic_sigma_per_camera: [ 1,  1,  1, 20, 20,  2,  1,  1,   20, 20, 20, 20, 20,   0, 0, 0, 0, 0]     # same order as camera_names. -1: refine freely, 0: keep fixed, > 0: soft limit in px on how far the intrinsics may move
 # intrinsic_sigma_per_camera: [-1, -1, -1, -1, -1, -1, -1, -1,   -1, -1, -1, -1, -1,   0, 0, 0, 0, 0]
 
-cam_params_path: "../data/lab_2026_12_01/initial_papams/calibrated_cameras_data_initial.yml"  # initial intrinsics, "None" to estimate them from images
+cam_params_path: "../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"  # initial intrinsics, "None" to estimate them from images
 camera_names: ["cam_0", "cam_1", "cam_2", "cam_3", "cam_4", "cam_5", "cam_6", "cam_7", "cam_9", "cam_10", "cam_11", "cam_12", "cam_13", "tof_261401244", "tof_262300127", "tof_262300128", "tof_262300131", "tof_262300134"]
 intrinsic_sigma_per_camera: [ 1, -1, -1, -1, -1, -1, -1, -1,   -1, -1, -1, -1, -1,   0, 0, 0, 0, 0]     # same order as camera_names. -1: refine freely, 0: keep fixed, > 0: soft limit in px on how far the intrinsics may move
 distortion_per_camera:      [ 1,  1,  1,  0,  0,  0,  1,  1,    1,  1,  1,  1,  1,   0, 0, 0, 0, 0]                 # same order as camera_names. 0: Brown (perspective), 1: Kannala (fisheye)
 
 ######################################## Images ########################################
-root_path: "../data/lab_2026_12_01/images/"
-keypoints_path: "../data/lab_2026_12_01/results/Details/detected_keypoints_data.yml"   # path to detected_keypoints_data.yml to skip the detection
+root_path: "../data/2026_12_01_lab/images/"
+keypoints_path: "../data/2026_12_01_lab/results/Details/detected_keypoints_data.yml"   # path to detected_keypoints_data.yml to skip the detection
 min_perc_pts: 0.2        # min share of board corners visible to accept a detection
 refine_corner: 1         # 1: subpixel corner refinement
 
@@ -39,7 +39,7 @@ quaternion_averaging: 0  # initial rotations. 0: median (robust to bad detection
 he_approach: 0           # hand-eye method for cameras without common view. 0: bootstrapped, 1: traditional
 
 ######################################## Output ########################################
-save_path: "../data/lab_2026_12_01/results"
+save_path: "../data/2026_12_01_lab/results"
 board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
 save_detection: 1        # save images with detected corners
 save_reprojection: 1     # save images with reprojected corners

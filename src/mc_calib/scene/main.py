@@ -2,9 +2,9 @@
 Command Line of the Scene Tool
 ==============================
 
-    python -m mc_calib.scene create-patterns configs/scene_gtlab.yml -o tv_patterns
-    python -m mc_calib.scene map configs/scene_gtlab.yml /path/to/capture
-    python -m mc_calib.scene check configs/scene_gtlab.yml /path/to/capture
+    python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
+    python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
+    python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/new_capture
 
 Exit code of check: 0 all cameras OK, 1 a warning or a camera not checked, 2 a camera failed, 3 could not run.
 """
@@ -23,7 +23,7 @@ import cv2
 from mc_calib.console import setup_console
 from mc_calib.errors import CalibrationError
 from mc_calib.scene.config import SceneConfig
-from mc_calib.scene.health import check_scene, exit_code
+from mc_calib.scene.health import IMAGES_FOLDER_NAME, check_scene, exit_code
 from mc_calib.scene.mapping import MARKERS_FILE_NAME, map_scene
 from mc_calib.scene.targets import tv_pattern_image, tv_pattern_name
 
@@ -46,11 +46,16 @@ def main() -> None:
 
     scene_map = commands.add_parser("map", help="Find the TVs and wall markers, write the scene files")
     scene_map.add_argument("config", type=Path, help="Path to the scene config")
-    scene_map.add_argument("capture", type=Path, help="Folder with one image folder per camera")
+    scene_map.add_argument(
+        "capture",
+        type=Path,
+        nargs="?",
+        help="Folder with one image folder per camera, by default root_path of the config",
+    )
     scene_map.add_argument(
         "-o", "--output",
         type=Path,
-        help="Folder for the scene files, by default the folder of the calibration file",
+        help="Folder for the scene files, by default save_path of the config",
     )
 
     check = commands.add_parser("check", help="Check that the cameras did not move since the map")
@@ -59,7 +64,7 @@ def main() -> None:
     check.add_argument(
         "--map",
         type=Path,
-        help=f"Scene file written by `map`, by default {MARKERS_FILE_NAME} next to the calibration file",
+        help=f"Scene file written by `map`, by default {MARKERS_FILE_NAME} in save_path of the config",
     )
     args = parser.parse_args()
 
@@ -69,10 +74,14 @@ def main() -> None:
         if args.command == "create-patterns":
             _save_patterns(config, args.output)
         elif args.command == "map":
-            map_scene(config, args.capture, args.output)
+            capture = args.capture or config.root_path
+            if capture is None:
+                raise CalibrationError("No images: set \"root_path\" in the config or give the folder in the command")
+            map_scene(config, capture, args.output or config.save_path)
         else:
-            map_path = args.map or config.calibration_path.parent / MARKERS_FILE_NAME
-            sys.exit(exit_code(check_scene(config, args.capture, map_path)))
+            map_path = args.map or config.save_path / MARKERS_FILE_NAME
+            statuses = check_scene(config, args.capture, map_path, config.save_path / IMAGES_FOLDER_NAME)
+            sys.exit(exit_code(statuses))
     except CalibrationError as error:
         log.error("%s", error)
         sys.exit(3)

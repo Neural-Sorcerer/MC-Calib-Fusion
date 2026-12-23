@@ -34,9 +34,19 @@ python python_utils/calibration_metrics.py -d data/my_dataset/results
 
 # 4. Look at the cameras in 3D in the browser
 python python_utils/show_cameras.py -d data/my_dataset/results
+
+# --- Optional: TVs, wall markers and health check of the cameras ---
+# 5. Create the images to show full screen on the TVs
+python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
+
+# 6. Find the poses of the TVs and wall markers. The images are read from `root_path` of the config
+python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
+
+# 7. Any time later: check on 1-3 new images per camera that no camera moved
+python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/new_capture
 ```
 
-Each step is explained in [Calibration Steps](#calibration-steps).
+Steps 2-4 are explained in [Calibration Steps](#calibration-steps), steps 5-7 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional).
 
 ## How It Works
 
@@ -226,19 +236,20 @@ The unit of all distances is the unit of `square_size` in the config.
 ## TVs, Wall Markers and Health Check (optional)
 
 `mc_calib.scene` is a separate tool for a calibrated rig: it is not used by the calibration and needs no extra packages.
-Its config describes what the TVs show and which markers are on the walls: [configs/scene_gtlab.yml](configs/scene_gtlab.yml).
+Its config describes what the TVs show and which markers are on the walls: [configs/2026_12_01_lab_tvs_markers.yml](configs/2026_12_01_lab_tvs_markers.yml),
+and where the images are (`root_path`) and where the results go (`save_path`).
 A capture is the same as for the calibration: one folder per camera (`cam_0/00000.png`, ...), a few images of a still scene.
 
 ```bash
 # 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py). The names have the specs:
 #    squares, dictionary and board, for example tv_1_charuco_16x9_5X5_1000_board3.png
-python -m mc_calib.scene create-patterns configs/scene_gtlab.yml -o tv_patterns
+python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
 
-# 2. After the calibration: capture the TVs with their boards and the wall markers, find their poses
-python -m mc_calib.scene map configs/scene_gtlab.yml /path/to/capture
+# 2. After the calibration: capture the TVs with their boards and the wall markers to root_path, find their poses
+python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
 
 # 3. Any time later: capture 1-3 images per camera, check that no camera moved
-python -m mc_calib.scene check configs/scene_gtlab.yml /path/to/capture
+python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/new_capture
 ```
 
 | Pattern on the TVs (`tv_pattern`) | Which TV is it                                         | Partly visible board |
@@ -247,18 +258,28 @@ python -m mc_calib.scene check configs/scene_gtlab.yml /path/to/capture
 | `apriltag`                        | Each TV shows its own tag ids                          | Yes                  |
 | `checkerboard`                    | From the board size and the x of the TV (`tv_x_order`) | No, the whole board  |
 
-`map` writes two files next to `calibrated_cameras_data.yml` (or to `-o`). The cameras are copied unchanged:
+`map` writes two files to `save_path` (or to `-o`). The cameras are copied unchanged:
 
 | File                                           | What is inside                                                                                                                                                                                                  |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `calibrated_cameras_data_with_TVs.yml`         | Cameras + `tv_N`: screen size in px and mm, `square_size_mm`, `num_square_width/height` and `camera_pose_matrix` (TV to first camera; origin: top-left corner of the screen, x right, y down, z into the screen) |
 | `calibrated_cameras_data_with_TVs_markers.yml` | The same + `marker_<dictionary>_<id>`: dictionary, id, `size_mm` and `camera_pose_matrix` (origin: center of the marker, z into the wall)                                                                       |
-| `Scene/<camera>/`                              | Images of the capture: detected points (green), all points projected from the pose (red), outline (cyan: not detected here), axes, error                                                                           |
-| `Scene/z_debug/<camera>.jpg`                   | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
+| `Details/detected_TVs_markers_data.yml`        | Where each camera saw the points of the TVs and markers, `check` compares the new images with it                                                                                                                 |
+| `TVs_markers/<camera>/`                        | Images of the capture: detected points (green), all points projected from the pose (red), outline (cyan: not detected here), axes, error                                                                           |
+| `TVs_markers/z_debug/<camera>.jpg`             | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
 
 A camera that disagrees with the others on a target (more than 5 px) is left out of its pose and reported.
-`check` compares each camera with the map: the error is the shift it causes on a point at `at_distance_mm`, the worst
+`check` compares each camera with the map: the shift is given in mm on a point at `at_distance_mm`, the worst
 place (a TV, a sheet of markers) counts. A TV or marker that moved is reported and not held against the cameras.
+
+| Column of `check`      | Compares the detected points with                                              | On the images of `map`                  |
+| ---------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
+| `shift mm`, `shift px` | the points detected in the images of `map` (`worst place`). Gives the status   | 0                                       |
+| `error mm`, `error px` | the points projected with the calibration. Gives the status if the shift is `-` | a few mm: the errors of the calibration |
+
+The images of the last check are in `TVs_markers_health_check/` of `save_path` (same folders as `TVs_markers/`): if a camera moved, all
+its red points (where the map says) are shifted the same way from the green ones (detected). Each check replaces them.
+The frame around an image is the status of its camera: green OK, orange WARN, red FAIL, gray not checked.
 Exit code: 0 all OK, 1 a warning or a camera that sees no target, 2 a camera failed, 3 could not run.
 
 ## Tests

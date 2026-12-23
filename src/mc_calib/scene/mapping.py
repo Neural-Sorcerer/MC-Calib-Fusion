@@ -6,8 +6,9 @@ Finds the poses of the TVs and of the wall markers, and writes them next to the 
 
     calibrated_cameras_data_with_TVs.yml            cameras + TVs
     calibrated_cameras_data_with_TVs_markers.yml    cameras + TVs + wall markers
-    Scene/<camera>/                                 images with the found TVs and markers drawn on them
-    Scene/z_debug/<camera>.jpg                      the first of these images of every camera, in one folder
+    Details/detected_TVs_markers_data.yml           where each camera saw the points, for the health check
+    TVs_markers/<camera>/                           images with the found TVs and markers drawn on them
+    TVs_markers/z_debug/<camera>.jpg                the first of these images of every camera, in one folder
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from mc_calib.scene.config import CHECKERBOARD, SceneConfig
 from mc_calib.scene.detection import CHECKERBOARD_TARGET, Sighting, detect_scene
 from mc_calib.scene.fitting import TargetFit, fit_target, reprojection_errors, single_camera_poses
 from mc_calib.scene.images import save_scene_images
+from mc_calib.scene.reference import REFERENCE_FILE, save_reference
 from mc_calib.scene.rig import RigCamera, load_rig
 from mc_calib.scene.targets import TV, Target, all_targets, marker_config, square_size_mm, tv_points
 
@@ -42,7 +44,7 @@ log = logging.getLogger(__name__)
 
 TVS_FILE_NAME = "calibrated_cameras_data_with_TVs.yml"
 MARKERS_FILE_NAME = "calibrated_cameras_data_with_TVs_markers.yml"
-IMAGES_FOLDER_NAME = "Scene"     # images with the TVs and markers drawn, next to the files
+IMAGES_FOLDER_NAME = "TVs_markers"     # images with the TVs and markers drawn, next to the files
 MIN_CAMERAS_MARKER = 2      # one camera can't measure the distance of a small marker well
 SAME_BOARD = 0.01           # two cameras see the same checkerboard if they place it this close (share of distance)
 
@@ -102,6 +104,7 @@ def map_scene(config: SceneConfig, capture_path: Path, output_folder: Path | Non
     _write_with_comments(
         markers_path, {**header, "nb_marker": len(marker_nodes), **camera_nodes, **tv_nodes, **marker_nodes}, comments,
     )
+    save_reference(output_folder / REFERENCE_FILE, config, sightings)
     log.log(RESULT, "Saved %s and %s", tvs_path, markers_path.name)
     save_scene_images(config, cameras, capture_path, targets, fits, sightings, output_folder / IMAGES_FOLDER_NAME)
     log.log(RESULT, "Saved the images to %s", output_folder / IMAGES_FOLDER_NAME)
