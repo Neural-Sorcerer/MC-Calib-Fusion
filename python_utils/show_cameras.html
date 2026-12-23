@@ -6,6 +6,7 @@
 <!-- Template of the page. show_cameras.py replaces the names in double curly brackets. -->
 <style>
   :root{
+    color-scheme:dark;
     --bg:#07090d; --panel:rgba(11,16,24,.72); --border:rgba(120,150,190,.18);
     --text:#cdd6e0; --muted:#7d8aa0; --accent:#38bdf8; --selected:#ef4444;
   }
@@ -29,6 +30,8 @@
     background:rgba(56,189,248,.12);color:var(--text);font:inherit;font-size:12px}
   button:hover{background:rgba(56,189,248,.25)}
   label{display:flex;align-items:center;gap:9px;padding:5px 2px;cursor:pointer;font-size:12.5px}
+  label[hidden]{display:none}
+  label input[type=range]{flex:1;width:auto;min-width:0}
   label input{accent-color:var(--accent);width:15px;height:15px;margin:0}
   #legend{margin-top:9px;padding-top:9px;border-top:1px solid var(--border)}
   .item{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--muted);padding:3px 0}
@@ -56,29 +59,50 @@
     <button id="viewSide">Side</button><button id="viewCamera">From camera</button>
   </div>
   <label><input type="checkbox" id="showLabels" checked/>Names</label>
-  <label><input type="checkbox" id="showDirections" checked/>Where they look</label>
+  <label><input type="checkbox" id="showDirections"/>Where they look</label>
+  <label id="targetsMenu"><input type="checkbox" id="showTargets" checked/>TVs and wall markers</label>
   <label><input type="checkbox" id="showAxes"/>Axes: x y z = red green blue</label>
+  <label><input type="checkbox" id="showFloor" checked/>Floor grid</label>
+  <label>Camera size<input type="range" id="cameraSize"/><span id="cameraSizeText"></span></label>
   <div id="legend"></div>
 </div>
 
 <script type="application/json" id="cameras">{{CAMERAS}}</script>
+<script type="application/json" id="targets">{{TARGETS}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'OrbitControls';
 
 const cameras = JSON.parse(document.getElementById('cameras').textContent);
+const targets = JSON.parse(document.getElementById('targets').textContent);     // TVs and wall markers
 const element = id => document.getElementById(id);
 
 const SELECTED_COLOR = '#ef4444';
 const TYPE_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#a78bfa', '#f472b6', '#94a3b8'];  // by type of the camera
+const TARGET_COLORS = {'TV': '#22d3ee', 'wall marker': '#fde047'};
 const UP = new THREE.Vector3(0, -1, 0);   // y of the first camera looks down
 
+// --- Level the scene: TVs stand upright, so their sides are vertical. Without TVs y of the first camera is used ---
+const down = new THREE.Vector3();
+for (const tv of targets.filter(t => t.kind === 'TV')) {
+  down.add(new THREE.Vector3(...tv.corners[3]).sub(new THREE.Vector3(...tv.corners[0])).normalize());
+}
+const level = new THREE.Matrix4();
+if (down.length() > 0) {
+  level.makeRotationFromQuaternion(
+    new THREE.Quaternion().setFromUnitVectors(down.normalize(), new THREE.Vector3(0, 1, 0)));
+}
+const poses = cameras.map(c => new THREE.Matrix4().set(...c.pose.flat()).premultiply(level));
+
 // --- Sizes. The unit of the calibration can be mm or m, so everything is drawn relative to the rig ---
-const positions = cameras.map(c => new THREE.Vector3(c.pose[0][3], c.pose[1][3], c.pose[2][3]));
-const box = new THREE.Box3().setFromPoints(positions);
+const positions = poses.map(pose => new THREE.Vector3().setFromMatrixPosition(pose));
+const rigSize = new THREE.Box3().setFromPoints(positions).getSize(new THREE.Vector3()).length() || 1;
+const targetPoints = targets.flatMap(t => t.corners.map(p => new THREE.Vector3(...p).applyMatrix4(level)));
+const box = new THREE.Box3().setFromPoints([...positions, ...targetPoints]);
 const center = box.getCenter(new THREE.Vector3());
-const rigSize = box.getSize(new THREE.Vector3()).length() || 1;
-const cameraSize = 0.06 * rigSize;
+const sceneSize = box.getSize(new THREE.Vector3()).length() || 1;       // the same as rigSize without TVs and markers
+const startCameraSize = 0.025 * rigSize;    // about 15 cm in a room, like a real camera. The slider changes it
+let cameraSize = startCameraSize;
 
 // --- Scene ---
 const renderer = new THREE.WebGLRenderer({canvas: element('canvas'), antialias: true});
@@ -90,26 +114,27 @@ view.up.copy(UP);
 const controls = new OrbitControls(view, renderer.domElement);
 controls.enableDamping = true;
 
-// --- Floor below the lowest camera, its cell is a round number: 1, 2 or 5, 10, 20, 50... ---
+// --- Floor below everything, its cell is a round number: 1, 2 or 5, 10, 20, 50... ---
 const power = 10 ** Math.floor(Math.log10(rigSize / 6));
 const cell = [5, 2, 1].map(k => k * power).find(size => size <= rigSize / 6);
-const cells = 2 * Math.ceil(rigSize / cell);
+const cells = 2 * Math.ceil(sceneSize / cell);
 const floor = new THREE.GridHelper(cells * cell, cells, 0x2a3a4f, 0x17202b);
-floor.position.set(center.x, box.max.y + 2 * cameraSize, center.z);
+floor.position.set(center.x, box.max.y + 0.05 * rigSize, center.z);
 scene.add(floor);
 
 // --- Cameras: small box, pyramid that opens to the side where the camera looks, triangle = top of the image ---
 const types = [...new Set(cameras.map(c => c.type))];
-const drawn = cameras.map(drawCamera);
+const drawn = cameras.map((camera, i) => drawCamera(camera, poses[i]));
 
-function drawCamera(camera) {
+function drawCamera(camera, pose) {
   const color = TYPE_COLORS[types.indexOf(camera.type) % TYPE_COLORS.length];
   const group = new THREE.Group();
-  group.applyMatrix4(new THREE.Matrix4().set(...camera.pose.flat()));
+  group.applyMatrix4(pose);
   const material = new THREE.MeshBasicMaterial({color, side: THREE.DoubleSide});
   const lineMaterial = new THREE.LineBasicMaterial({color});
 
-  const s = cameraSize;
+  const s = 1;                            // the slider scales it
+  const shape = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.2 * s, 0.2 * s, 0.25 * s), material);
   const w = 0.45 * s, h = w * camera.aspect;
   const corners = [[-w, -h, s], [w, -h, s], [w, h, s], [-w, h, s]].map(p => new THREE.Vector3(...p));
@@ -118,8 +143,9 @@ function drawCamera(camera) {
   const top = [[-0.4 * w, -1.1 * h, s], [0.4 * w, -1.1 * h, s], [0, -1.7 * h, s]].map(p => new THREE.Vector3(...p));
   const triangle = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(top), material);
 
-  const direction = lines([new THREE.Vector3(0, 0, s), new THREE.Vector3(0, 0, 0.45 * rigSize)],
-    new THREE.LineDashedMaterial({color, dashSize: 0.2 * s, gapSize: 0.2 * s, transparent: true, opacity: 0.55}));
+  const dash = 0.012 * rigSize;
+  const direction = lines([new THREE.Vector3(), new THREE.Vector3(0, 0, 0.45 * rigSize)],
+    new THREE.LineDashedMaterial({color, dashSize: dash, gapSize: dash, transparent: true, opacity: 0.55}));
   direction.computeLineDistances();
   const axes = new THREE.AxesHelper(1.3 * s);
   const label = makeLabel(camera.name);
@@ -129,9 +155,34 @@ function drawCamera(camera) {
   const target = new THREE.Mesh(new THREE.SphereGeometry(0.7 * s), new THREE.MeshBasicMaterial({visible: false}));
   target.position.z = 0.5 * s;
 
-  group.add(body, pyramid, triangle, direction, axes, target);
+  shape.add(body, pyramid, triangle, axes, target);
+  group.add(shape, direction);
   scene.add(group, label);
-  return {color, materials: [material, lineMaterial, direction.material], direction, axes, label, target};
+  return {color, materials: [material, lineMaterial, direction.material], shape, direction, axes, label, target};
+}
+
+// --- TVs and wall markers: filled rectangles of the real size, with the name of the TV or the id of the marker ---
+const targetGroup = new THREE.Group(), targetLabels = new THREE.Group();
+scene.add(targetGroup, targetLabels);
+for (const target of targets) {
+  const color = TARGET_COLORS[target.kind];
+  const corners = target.corners.map(p => new THREE.Vector3(...p).applyMatrix4(level));
+  const middle = corners[0].clone().add(corners[2]).multiplyScalar(0.5);
+  target.distanceTo = point => middle.distanceTo(point);
+  const surface = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 0, 2, 3].map(i => corners[i]));
+  targetGroup.add(new THREE.Mesh(surface, new THREE.MeshBasicMaterial(
+    {color, side: THREE.DoubleSide, transparent: true, opacity: 0.5, depthWrite: false})));
+  targetGroup.add(lines(corners.flatMap((p, i) => [p, corners[(i + 1) % 4]]), new THREE.LineBasicMaterial({color})));
+  const label = makeLabel(target.kind === 'TV' ? target.name : target.name.split('_').pop());
+  label.position.copy(middle);
+  label.center.set(0.5, 0.5);
+  label.material.color.set(color);
+  if (target.kind !== 'TV') {             // as big as the marker, or the ids of a sheet would cover each other
+    const height = 0.6 * corners[0].distanceTo(corners[3]);
+    label.material.sizeAttenuation = true;
+    label.scale.set(height * label.scale.x / label.scale.y, height, 1);
+  }
+  targetLabels.add(label);
 }
 
 function lines(points, material) {
@@ -169,15 +220,22 @@ function select(index) {
     d.label.material.color.set(color);
   });
   const p = positions[index];
+  const [x, y, z] = cameras[index].pose.map(row => row[3]);     // as in the file, not levelled
   element('name').textContent = cameras[index].name;
   element('details').textContent =
-    `${cameras[index].type}\nx ${number(p.x)}  y ${number(p.y)}  z ${number(p.z)}`;
+    `${cameras[index].type}\nx ${number(x)}  y ${number(y)}  z ${number(z)}`;
   element('list').replaceChildren(...cameras.map((camera, i) => {
     const row = document.createElement('tr');
     row.className = i === index ? 'selected' : '';
     row.insertCell().textContent = camera.name;
     row.insertCell().textContent = number(positions[i].distanceTo(p));
     row.onclick = () => select(i);
+    return row;
+  }), ...targets.map(target => {
+    const row = document.createElement('tr');
+    row.style.cssText = `color:${TARGET_COLORS[target.kind]};cursor:default`;
+    row.insertCell().textContent = target.name.replace('marker_', '');
+    row.insertCell().textContent = number(target.distanceTo(p));
     return row;
   }));
 }
@@ -207,7 +265,7 @@ function look(from, to) {
 }
 
 function lookFromSide(x, y, z) {
-  const distance = 1.35 * rigSize * Math.max(1, 1 / view.aspect);
+  const distance = 1.35 * sceneSize * Math.max(1, 1 / view.aspect);
   look(center.clone().add(new THREE.Vector3(x, y, z).normalize().multiplyScalar(distance)), center);
 }
 
@@ -215,7 +273,7 @@ element('viewOverview').onclick = () => lookFromSide(0.7, -0.7, -1);
 element('viewTop').onclick = () => lookFromSide(0, -1, -0.001);
 element('viewSide').onclick = () => lookFromSide(1, 0, 0);
 element('viewCamera').onclick = () => {
-  const forward = new THREE.Vector3(...[0, 1, 2].map(i => cameras[selected].pose[i][2]));
+  const forward = new THREE.Vector3().setFromMatrixColumn(poses[selected], 2);
   const start = positions[selected].clone().addScaledVector(forward, 1.1 * cameraSize);  // not inside the pyramid
   look(start, start.clone().addScaledVector(forward, 0.5 * rigSize));
 };
@@ -225,10 +283,33 @@ for (const [id, name] of [['showLabels', 'label'], ['showDirections', 'direction
   element(id).onchange = update;
   update();
 }
+element('showFloor').onchange = () => { floor.visible = element('showFloor').checked; };
+
+const slider = element('cameraSize');
+Object.assign(slider, {min: 0.2, max: 4, step: 0.05, value: 1});
+slider.oninput = () => {
+  cameraSize = slider.value * startCameraSize;
+  drawn.forEach(d => {
+    d.shape.scale.setScalar(cameraSize);
+    d.target.scale.setScalar(Math.max(1, 1.5 * startCameraSize / cameraSize));   // a small camera is still easy to click
+  });
+  element('cameraSizeText').textContent = number(Number(cameraSize.toPrecision(2)));
+};
+slider.oninput();
+
+function updateTargets() {
+  targetGroup.visible = element('showTargets').checked;
+  targetLabels.visible = targetGroup.visible && element('showLabels').checked;
+}
+element('showTargets').onchange = updateTargets;
+element('showLabels').addEventListener('change', updateTargets);
+element('targetsMenu').hidden = !targets.length;
 
 // --- Legend ---
 const legend = [[SELECTED_COLOR, 'selected, click to change'],
-  ...types.map((type, i) => [TYPE_COLORS[i % TYPE_COLORS.length], type]), ['#2a3a4f', `floor cell: ${cell}`]];
+  ...types.map((type, i) => [TYPE_COLORS[i % TYPE_COLORS.length], type]),
+  ...Object.entries(TARGET_COLORS).filter(([kind]) => targets.some(t => t.kind === kind)).map(([kind, c]) => [c, kind]),
+  ['#2a3a4f', `floor cell: ${cell}, its height is a guess`]];
 for (const [color, text] of legend) {
   const item = document.createElement('div'); item.className = 'item';
   const swatch = document.createElement('span'); swatch.className = 'swatch'; swatch.style.background = color;

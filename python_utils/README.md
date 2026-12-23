@@ -48,6 +48,13 @@ Install their libraries and run them from the root of the repository: `pip insta
     others: they are easy to compare with a tape measure. The page is saved to `Charts/cameras_3d.html`. It is one file
     and works without internet.
 
+    The TVs and wall markers are drawn too if `mc_calib.scene map` found them. The first of these files is shown:
+    `calibrated_cameras_data_with_TVs_markers.yml`, `calibrated_cameras_data_with_TVs.yml`, `calibrated_cameras_data.yml`.
+    A file with TVs is skipped if the rig was calibrated again after `map`.
+
+    TVs and markers have their real size and the scene is levelled by the TVs, without them by the first camera.
+    `Camera size` changes only how big the cameras are drawn. The height of the floor grid is a guess, it can be hidden.
+
 - convert the results to JSON `convert_calibration_to_json.py`
 
     ```bash

@@ -32,21 +32,22 @@ mc-calib calibrate configs/my_config.yml
 # 3. Check the accuracy: tables and charts
 python python_utils/calibration_metrics.py -d data/my_dataset/results
 
-# 4. Look at the cameras in 3D in the browser
-python python_utils/show_cameras.py -d data/my_dataset/results
-
 # --- Optional: TVs, wall markers and health check of the cameras ---
-# 5. Create the images to show full screen on the TVs
+# 4. Create the images to show full screen on the TVs
 python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
 
-# 6. Find the poses of the TVs and wall markers. The images are read from `root_path` of the config
+# 5. Find the poses of the TVs and wall markers. The images are read from `root_path` of the config
 python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
 
-# 7. Any time later: check on 1-3 new images per camera that no camera moved
+# 6. Any time later: check on 1-3 new images per camera that no camera moved
 python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/new_capture
+
+# --- See the result ---
+# 7. Look at the cameras in 3D in the browser, with the TVs and wall markers if step 5 was done
+python python_utils/show_cameras.py -d data/my_dataset/results
 ```
 
-Steps 2-4 are explained in [Calibration Steps](#calibration-steps), steps 5-7 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional).
+Steps 2, 3 and 7 are explained in [Calibration Steps](#calibration-steps), steps 4-6 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional).
 
 ## How It Works
 
