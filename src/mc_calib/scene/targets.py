@@ -4,7 +4,7 @@ Targets
 
 The TVs and the wall markers as rigid sets of 3D points, and the images shown on the TVs.
 
-TV coordinates: origin at the top-left outer corner of the board on the screen, x right, y down, z into the screen, mm.
+TV coordinates: origin at the top-left corner of the screen (not of the board), x right, y down, z into the screen, mm.
 Marker coordinates: origin at the center of the black square, x right, y down, z into the wall, mm.
 """
 from __future__ import annotations
@@ -30,6 +30,7 @@ __all__ = [
     "marker_name",
     "square_size_mm",
     "tv_pattern_image",
+    "tv_pattern_name",
     "tv_points",
 ]
 
@@ -73,22 +74,22 @@ def square_size_mm(config: SceneConfig, tv: TvConfig) -> float:
 
 def tv_points(config: SceneConfig, tv: TvConfig) -> np.ndarray:
     """
-    Return the 3D points of the board on a TV.
+    Return the 3D points of the board on a TV. The origin is the corner of the screen, whatever margins the board has.
 
     ChArUco and checkerboard: the inner corners row by row from the top-left, the same ids as OpenCV ChArUco.
     AprilTag: the 4 corners of each tag, tag k has the points 4k...4k+3, the tags go row by row from the top-left.
     """
     nb_x, nb_y = config.num_square_width, config.num_square_height
-    square = square_size_mm(config, tv)
+    square_px, margin_x, margin_y = board_layout(config, tv)
+    margin = np.array([margin_x, margin_y]) * tv.mm_per_px
     if config.tv_pattern != APRILTAG:
         grid = np.stack(np.meshgrid(np.arange(1, nb_x), np.arange(1, nb_y)), axis=-1).reshape(-1, 2)
-        return np.column_stack([grid * square, np.zeros(len(grid))])
+        return np.column_stack([margin + grid * square_px * tv.mm_per_px, np.zeros(len(grid))])
 
-    square_px = board_layout(config, tv)[0]
     tag_px, offset_px = _apriltag_size_px(config, square_px), _apriltag_offset_px(config, square_px)
     cells = np.stack(np.meshgrid(np.arange(nb_x), np.arange(nb_y)), axis=-1).reshape(-1, 2)
     centers_px = cells * square_px + offset_px + tag_px / 2
-    centers = np.column_stack([centers_px * tv.mm_per_px, np.zeros(len(cells))])
+    centers = np.column_stack([margin + centers_px * tv.mm_per_px, np.zeros(len(cells))])
     return (centers[:, None] + UNIT_SQUARE * tag_px * tv.mm_per_px).reshape(-1, 3)
 
 
@@ -114,6 +115,18 @@ def charuco_board(config: SceneConfig, tv: TvConfig) -> cv2.aruco.CharucoBoard:
         (config.num_square_width, config.num_square_height), 1.0, config.charuco_marker_ratio,
         get_dictionary(config.charuco_dictionary), np.arange((tv.board - 1) * nb_markers, tv.board * nb_markers),
     )
+
+
+def tv_pattern_name(config: SceneConfig, tv: TvConfig) -> str:
+    """
+    Return the image name of a TV with its specs, for example tv_1_charuco_16x9_5X5_1000_board3.
+
+    Squares in x and y, dictionary and board (a checkerboard has neither, it is the same on all TVs).
+    """
+    name = f"{tv.name}_{config.tv_pattern}_{config.num_square_width}x{config.num_square_height}"
+    if config.tv_dictionary:
+        name += f"_{config.tv_dictionary[len('DICT_'):]}_board{tv.board}"
+    return name
 
 
 def tv_pattern_image(config: SceneConfig, tv: TvConfig) -> np.ndarray:

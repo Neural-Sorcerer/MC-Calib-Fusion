@@ -14,7 +14,7 @@ import pytest
 from mc_calib.errors import CalibrationError
 from mc_calib.files.yaml_file import read_yaml, write_yaml
 from mc_calib.geometry.poses import make_pose, rotation_angle_deg
-from mc_calib.scene import health, mapping
+from mc_calib.scene import health, images, mapping
 from mc_calib.scene.config import SceneConfig
 from mc_calib.scene.fitting import fit_target
 from mc_calib.scene.mapping import IMAGES_FOLDER_NAME, MARKERS_FILE_NAME, TVS_FILE_NAME, map_scene
@@ -42,7 +42,7 @@ def test_lab_config_can_be_loaded() -> None:
 
 @pytest.mark.parametrize("changes, message", [
     ({"tv_pattern": "chessboard"}, "tv_pattern"),
-    ({"tv_pattern": "checkerboard", "num_square_height": 8}, "180 deg"),
+    ({"tv_pattern": "checkerboard", "num_square_width": 16, "num_square_height": 8}, "180 deg"),
     ({"tv_pattern": "charuco", "charuco_dictionary": "DICT_5X5_50"}, "has only 50"),
     ({"markers": [{"dictionary": "DICT_4X4_50", "ids": [1, 1], "size_mm": 150}]}, "listed twice"),
     ({"tv_pattern": "charuco", "markers": [{"dictionary": "DICT_5X5_1000", "ids": [1], "size_mm": 150}]},
@@ -103,7 +103,40 @@ def test_map_writes_cameras_tvs_and_markers(tmp_path: Path, monkeypatch: pytest.
     for name in cameras:
         drawn = cv2.imread(str(tmp_path / IMAGES_FOLDER_NAME / name / "00000.jpg"))
         assert drawn.shape[:2] == IMAGE_SIZE[::-1] and drawn.any(), name
-        assert (tmp_path / IMAGES_FOLDER_NAME / "debug" / f"{name}.jpg").is_file(), name
+        assert (tmp_path / IMAGES_FOLDER_NAME / "z_debug" / f"{name}.jpg").is_file(), name
+
+
+def test_target_that_is_not_detected_is_drawn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A camera that detects nothing gets images with the targets the other cameras found, projected (red)."""
+    cameras = make_cameras()
+    for name in cameras:
+        (tmp_path / "capture" / name).mkdir(parents=True)
+        cv2.imwrite(str(tmp_path / "capture" / name / "00000.png"), np.zeros(IMAGE_SIZE[::-1], np.uint8))
+    write_calibration(tmp_path / "calibrated_cameras_data.yml", cameras)
+    config = make_scene_config(tmp_path / "calibrated_cameras_data.yml")
+    poses = target_poses(config)
+    sightings = [s for s in simulate_sightings(config, cameras, poses) if s.camera != "cam_0"]
+    monkeypatch.setattr(mapping, "detect_scene", lambda *args: sightings)
+
+    map_scene(config, tmp_path / "capture")
+
+    drawn = cv2.imread(str(tmp_path / IMAGES_FOLDER_NAME / "cam_0" / "00000.jpg")).astype(int)
+    center = all_targets(config)["tv_2"].points[52]      # not on the axes of the TV
+    (x, y), = cameras["cam_0"].project((poses["tv_2"] @ [*center, 1])[None, :3])[0].round().astype(int)
+    assert drawn[y, x, 2] > 200 and drawn[y, x, :2].max() < 60, drawn[y, x]
+
+
+def test_points_where_the_lens_model_folds_are_not_drawn() -> None:
+    """A point far from the axis that a folding fisheye model puts back into the image is not in view."""
+    camera = make_cameras()["cam_0"]
+    camera.camera.distortion_model = 1
+    camera.camera.intrinsics = np.array([1000, 1000, 960, 600, 0.0, 0.0, 0.0, -0.05, 0.0])   # folds at 63 deg
+    angles = np.radians([20, 85])
+    points = np.column_stack([np.sin(angles), np.zeros(2), np.cos(angles)]) * 3000
+
+    pixels, _, is_inside = images._project(camera, points)
+    assert np.all((pixels >= 0) & (pixels < IMAGE_SIZE))    # both look fine by their pixels alone
+    assert is_inside.tolist() == [True, False]
 
 
 def test_checkerboard_names_follow_tv_x_order() -> None:

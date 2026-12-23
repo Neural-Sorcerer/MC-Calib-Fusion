@@ -13,7 +13,7 @@ import pytest
 # === Local ===
 from mc_calib.geometry.poses import make_pose
 from mc_calib.scene import detection
-from mc_calib.scene.targets import board_layout, tv_pattern_image, tv_points
+from mc_calib.scene.targets import tv_pattern_image, tv_pattern_name, tv_points
 from tests.scene.scene_synthetic import TVS, make_scene_config
 
 
@@ -23,11 +23,10 @@ IMAGE_SIZE = 2560, 1800
 
 def render_tv(config, tv, pose: np.ndarray, background: np.ndarray | None = None) -> np.ndarray:
     """Show the pattern of a TV to a pinhole camera; pose is camera_from_tv."""
-    _, margin_x, margin_y = board_layout(config, tv)
-    # Screen pixel (center convention) -> TV coordinates in mm
+    # Screen pixel (center convention) -> TV coordinates in mm, the origin is the corner of the screen
     screen_to_tv = np.array([
-        [tv.mm_per_px, 0, (0.5 - margin_x) * tv.mm_per_px],
-        [0, tv.mm_per_px, (0.5 - margin_y) * tv.mm_per_px],
+        [tv.mm_per_px, 0, 0.5 * tv.mm_per_px],
+        [0, tv.mm_per_px, 0.5 * tv.mm_per_px],
         [0, 0, 1],
     ])
     homography = CAMERA_MATRIX @ pose[:3][:, [0, 1, 3]] @ screen_to_tv
@@ -47,9 +46,15 @@ def tv_pose(config, tv, rotation: list[float], x: float = 0.0) -> np.ndarray:
 
 @pytest.mark.parametrize("pattern", ["charuco", "checkerboard", "apriltag"])
 @pytest.mark.parametrize("rotation", [[0.15, -0.3, 0.05], [0.1, 0.25, np.pi + 0.1]], ids=["upright", "upside_down"])
-def test_points_are_detected_where_they_project(pattern: str, rotation: list[float]) -> None:
-    """The ids, the origin, the axes and the pixel convention of the detection match tv_points."""
-    config = make_scene_config(Path("unused"), pattern)
+@pytest.mark.parametrize("squares", [(16, 9), (12, 7), (7, 4)], ids=["16x9", "12x7", "7x4"])
+def test_points_are_detected_where_they_project(pattern: str, rotation: list[float], squares: tuple[int, int]) -> None:
+    """
+    The ids, the origin, the axes and the pixel convention of the detection match tv_points.
+
+    12x7 and 7x4 squares leave white margins on the screen: the origin stays at the corner of the screen.
+    """
+    config = replace(make_scene_config(Path("unused"), pattern), num_square_width=squares[0],
+                     num_square_height=squares[1])
     tv = TVS[0]
     pose = tv_pose(config, tv, rotation)
     gray = render_tv(config, tv, pose)
@@ -66,6 +71,17 @@ def test_points_are_detected_where_they_project(pattern: str, rotation: list[flo
     assert len(ids) == len(tv_points(config, tv))
     assert np.abs(np.mean(pixels - expected, axis=0)).max() < 0.1   # no shift: same pixel convention
     assert np.linalg.norm(pixels - expected, axis=1).max() < 1.0
+
+
+@pytest.mark.parametrize("pattern, name", [
+    ("charuco", "tv_1_charuco_7x4_5X5_1000_board2"),
+    ("checkerboard", "tv_1_checkerboard_7x4"),
+    ("apriltag", "tv_1_apriltag_7x4_APRILTAG_36h11_board2"),
+])
+def test_pattern_name_has_the_specs_of_the_image(pattern: str, name: str) -> None:
+    """The file name tells the squares, the dictionary and the board."""
+    config = replace(make_scene_config(Path("unused"), pattern), num_square_width=7, num_square_height=4)
+    assert tv_pattern_name(config, TVS[0]) == name
 
 
 def test_several_checkerboards_in_one_image() -> None:

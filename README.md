@@ -230,7 +230,8 @@ Its config describes what the TVs show and which markers are on the walls: [conf
 A capture is the same as for the calibration: one folder per camera (`cam_0/00000.png`, ...), a few images of a still scene.
 
 ```bash
-# 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py)
+# 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py). The names have the specs:
+#    squares, dictionary and board, for example tv_1_charuco_16x9_5X5_1000_board3.png
 python -m mc_calib.scene create-patterns configs/scene_gtlab.yml -o tv_patterns
 
 # 2. After the calibration: capture the TVs with their boards and the wall markers, find their poses
@@ -250,10 +251,10 @@ python -m mc_calib.scene check configs/scene_gtlab.yml /path/to/capture
 
 | File                                           | What is inside                                                                                                                                                                                                  |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `calibrated_cameras_data_with_TVs.yml`         | Cameras + `tv_N`: screen size in px and mm, `square_size_mm`, `num_square_width/height` and `camera_pose_matrix` (TV to first camera; origin: top-left corner of the board, x right, y down, z into the screen) |
+| `calibrated_cameras_data_with_TVs.yml`         | Cameras + `tv_N`: screen size in px and mm, `square_size_mm`, `num_square_width/height` and `camera_pose_matrix` (TV to first camera; origin: top-left corner of the screen, x right, y down, z into the screen) |
 | `calibrated_cameras_data_with_TVs_markers.yml` | The same + `marker_<dictionary>_<id>`: dictionary, id, `size_mm` and `camera_pose_matrix` (origin: center of the marker, z into the wall)                                                                       |
-| `Scene/<camera>/`                              | Images of the capture: detected points (green), points projected from the pose (red), outline, axes and error of each TV and marker                                                                             |
-| `Scene/debug/<camera>.jpg`                     | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
+| `Scene/<camera>/`                              | Images of the capture: detected points (green), all points projected from the pose (red), outline (cyan: not detected here), axes, error                                                                           |
+| `Scene/z_debug/<camera>.jpg`                   | The first of these images of every camera in one folder, to look through them fast                                                                                                                              |
 
 A camera that disagrees with the others on a target (more than 5 px) is left out of its pose and reported.
 `check` compares each camera with the map: the error is the shift it causes on a point at `at_distance_mm`, the worst

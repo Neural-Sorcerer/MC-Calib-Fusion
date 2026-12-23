@@ -7,7 +7,7 @@ Finds the poses of the TVs and of the wall markers, and writes them next to the 
     calibrated_cameras_data_with_TVs.yml            cameras + TVs
     calibrated_cameras_data_with_TVs_markers.yml    cameras + TVs + wall markers
     Scene/<camera>/                                 images with the found TVs and markers drawn on them
-    Scene/debug/<camera>.jpg                        the first of these images of every camera, in one folder
+    Scene/z_debug/<camera>.jpg                      the first of these images of every camera, in one folder
 """
 from __future__ import annotations
 

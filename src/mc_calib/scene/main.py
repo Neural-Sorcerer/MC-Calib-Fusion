@@ -25,7 +25,7 @@ from mc_calib.errors import CalibrationError
 from mc_calib.scene.config import SceneConfig
 from mc_calib.scene.health import check_scene, exit_code
 from mc_calib.scene.mapping import MARKERS_FILE_NAME, map_scene
-from mc_calib.scene.targets import tv_pattern_image
+from mc_calib.scene.targets import tv_pattern_image, tv_pattern_name
 
 
 __all__ = ["main"]
@@ -79,10 +79,10 @@ def main() -> None:
 
 
 def _save_patterns(config: SceneConfig, folder: Path) -> None:
-    """Write one image per TV."""
+    """Write one image per TV, its specs are in the file name."""
     folder.mkdir(parents=True, exist_ok=True)
     for tv in config.tvs:
-        path = folder / f"{tv.name}_{config.tv_pattern}.png"
+        path = folder / f"{tv_pattern_name(config, tv)}.png"
         cv2.imwrite(str(path), tv_pattern_image(config, tv))
         log.info("%s: %s", tv.name, path)
 

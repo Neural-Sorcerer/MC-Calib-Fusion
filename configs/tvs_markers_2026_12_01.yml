@@ -22,13 +22,15 @@ tvs:
      board: 3
      width_px: 1920
      height_px: 1080
-     width_mm: 1440
-     height_mm: 810
+     width_mm: 1428.48     # was 1440. INNOS E6500UHD, lit area of a 65" LG panel
+     height_mm: 803.52     # was 810
    - name: "tv_2"
      note: "big TV in the middle"
      board: 1
      width_px: 1920
      height_px: 1080
+     # INNOS E7500UHD: the real lit area is 1649.66 x 927.94, but the TV enlarged the image (overscan) in the capture of
+     # 2026-12-01, its squares are 105 mm. Put the real size only for a new capture without overscan
      width_mm: 1680
      height_mm: 945
    - name: "tv_3"
@@ -36,8 +38,8 @@ tvs:
      board: 2
      width_px: 1920
      height_px: 1080
-     width_mm: 1440
-     height_mm: 810
+     width_mm: 1428.48     # was 1440. INNOS E6500UHD, lit area of a 65" LG panel
+     height_mm: 803.52     # was 810
 
 ######################################## Wall markers ##########################################
 # size_mm: side of the black square. Measured with the rig on 2026-12-01 (rigcal): 160.3 and 150.1 mm
