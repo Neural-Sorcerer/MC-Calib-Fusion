@@ -1,0 +1,27 @@
+%YAML:1.0
+
+# Check of the calibration 2026_12_01_lab on images that it has never seen, with another board:
+#     python python_utils/validate_calibration.py configs/2026_12_01_lab_validation.yml
+# The format is the same as in the calibration configs, but the cameras are not changed, only checked
+
+######################################## Boards ########################################
+number_board: 1          # number of boards in the new images
+number_x_square: 5       # squares in the X direction
+number_y_square: 5       # squares in the Y direction
+square_size: 120         # real size of one square, in the unit of the calibration (mm)
+length_square: 0.04      # only the ratio length_marker / length_square matters (0.75 here)
+length_marker: 0.03
+
+######################################## Cameras ########################################
+cam_params_path: "../data/2026_12_01_lab/results/calibrated_cameras_data.yml"  # the calibration to check
+camera_names: ["cam_0", "cam_1", "cam_2", "cam_3", "cam_4", "cam_5", "cam_6", "cam_7", "cam_9", "cam_10", "cam_11", "cam_12", "cam_13", "tof_261401244", "tof_262300127", "tof_262300128", "tof_262300131", "tof_262300134"]
+
+######################################## Images ########################################
+images_path: "../data/2026_12_01_lab/images_validation_round/"
+keypoints_path: "../data/2026_12_01_lab/results/Validation_round/Details/detected_keypoints_data.yml"   # saved by the first run to skip the detection. Delete the file if the images or the board change
+min_perc_pts: 0.2        # min share of board corners visible to accept a detection
+refine_corner: 1         # 1: subpixel corner refinement
+
+######################################## Output ########################################
+save_path: "../data/2026_12_01_lab/results/Validation_round"   # its own folder, not to overwrite the calibration
+save_reprojection: 1     # save images with detected corners and where the other cameras put them

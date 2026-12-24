@@ -14,6 +14,7 @@ Install their libraries and run them from the root of the repository: `pip insta
     ```
 
     It prints the tables and saves them to `Details/metrics.json` in each folder. Distances have the unit of `square_size`.
+    The tables call it `mm`, if it is another one add for example `--unit m`.
 
     | Number              | What it means                                                                                                                                                                                                      |
     | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -23,6 +24,14 @@ Install their libraries and run them from the root of the repository: `pip insta
     | Scale error         | All distances are too long (+) or too short (-)                                                                                                                                                                    |
     | Other cameras check | The corner is found in 3D without this camera, then compared with what this camera sees. A big value: this camera **or** its neighbors have a wrong pose or intrinsics. It needs corners seen by 3 or more cameras |
     | Coverage            | Part of the image that has corners. A small value: the distortion is not reliable at the empty places                                                                                                              |
+
+    It also checks the boards, because the calibration assumes that they are flat and that boards seen together never move
+    relative to each other. A warning is shown if it is more than 2 % of a square (2 mm for 100 mm):
+
+    | Number | What it means                                                                                                             |
+    | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+    | Bend   | Distance between the lowest and the highest corner of the board, the median of all frames                                 |
+    | Shift  | How far a board is from its usual place next to the other board. The frames where it moved are listed: don't use them, or calibrate with one board |
 
     A calibration looks better on its own corners. So the best check is a new recording that was not used for any of the
     compared calibrations: give its `detected_keypoints_data.yml` to `--keypoints`.
@@ -39,6 +48,24 @@ Install their libraries and run them from the root of the repository: `pip insta
     | `06_distortion.png`    | Each camera alone. The error grows to the image border: the distortion can be wrong         |
 
     What it can't see: a wrong `square_size` in the config, and the position of cameras that never see the same corners.
+
+- **`validate_calibration.py`: check a calibration on new images, the board can be different**
+
+    ```bash
+    python python_utils/validate_calibration.py configs/2026_12_01_lab_validation.yml
+    ```
+
+    The cameras are not changed. Only the pose of the board is found in each frame, then its corners are projected to the images:
+
+    | Column         | The pose of the board is found from | What it shows                                                                              |
+    | -------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+    | `all, px`      | All cameras that see it             | The same as the reprojection error of the calibration, but on new images                   |
+    | `others, px`   | The other cameras, at least 2       | **The main check**: does the camera see the board where the others say it is               |
+    | `others, dist` | The other cameras, at least 2       | The same as a distance at the board, in the unit of `square_size`                          |
+    | `alone, px`    | This camera only                    | The intrinsics, the board and the detection. The poses of the cameras are not used         |
+
+    `median` and `95 %` belong to `others, px`. It saves to `save_path`: `validation.json` (all numbers, also of each image)
+    and `Reprojection/` (each board enlarged, green: detected, red: where the other cameras put it).
 
 - **`show_cameras.py`: the cameras in 3D in the browser**
 

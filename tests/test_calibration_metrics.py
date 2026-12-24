@@ -17,8 +17,8 @@ import pytest
 # === Local ===
 from mc_calib import Calibration, CalibrationConfig
 from mc_calib.files.yaml_file import read_yaml, write_yaml
-from mc_calib.geometry.poses import invert_pose, make_pose
-from python_utils.calibration_metrics import evaluate, measure
+from mc_calib.geometry.poses import invert_pose, make_pose, transform_points
+from python_utils.calibration_metrics import Corners, check_boards, evaluate, frames_to_text, measure, print_metrics
 from tests.synthetic import IMAGE_SIZE, make_config, rotation_y, simulate
 
 
@@ -57,6 +57,10 @@ def test_metrics_show_the_damage(tmp_path: Path, distortion_model: int) -> None:
     assert abs(good["scale_error_percent"]) < 0.02
     assert good["other_cameras_px"] < 0.12
     assert good["points_3d_percent"] == 100
+
+    board, = evaluate(folder)["boards"]["flatness"]
+    assert board["frames"] >= 5
+    assert board["bend"] < 1e-3 and not board["is_bent"]
 
     # --- All distances between the cameras are 1 % longer ---
     def make_longer(_: str, pose: np.ndarray) -> None:
@@ -101,7 +105,7 @@ def test_wrong_distortion_grows_to_the_image_border(tmp_path: Path, distortion_m
     assert at_border > 1.5 * at_center
 
 
-def test_cameras_without_common_corners_are_not_checked(tmp_path: Path) -> None:
+def test_cameras_without_common_corners_are_not_checked(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The cameras look in opposite directions: there is nothing to triangulate, and the result must say it."""
     rig = [invert_pose(make_pose(rotation_y(angle), np.zeros(3))) for angle in (0, 180)]
     calibrate(tmp_path, rig, [make_pose(rotation_y(angle), np.zeros(3)) @ BOARD for angle in (0, 180)])
@@ -112,9 +116,51 @@ def test_cameras_without_common_corners_are_not_checked(tmp_path: Path) -> None:
     assert result["summary"]["points_3d"] == 0
     assert np.isnan(result["summary"]["square_side_error"])
 
-    # --- The charts work without 3D points too ---
+    # --- The tables and charts work without 3D points too ---
+    print_metrics([tmp_path], [result], "m")
+    assert "NOT checked: cam_0, cam_1" in capsys.readouterr().out
     pytest.importorskip("matplotlib")
     from python_utils.calibration_charts import save_charts
 
     save_charts(measure(tmp_path / "results"), tmp_path / "Charts")
     assert len(list((tmp_path / "Charts").glob("*.png"))) == 6
+
+
+@pytest.mark.parametrize("bend, shift", [(0, 0), (6, 0), (0, 5), (6, 5)])
+def test_bent_and_moved_boards_are_found(bend: float, shift: float) -> None:
+    """Two boards at an angle, board 1 is bent and moves in the last frames. One is not mistaken for the other."""
+    grid_y, grid_x = np.mgrid[0:6, 0:6] * 100.0
+    flat = np.stack([grid_x.ravel(), grid_y.ravel(), np.zeros(36)], axis=1)
+    second_pose = make_pose(rotation_y(50), [600, 0, 100])
+    boards = {0: flat, 1: transform_points(second_pose, flat)}
+    bent = flat + np.outer(bend * ((flat[:, 0] - 250) / 250) ** 2, [0, 0, 1])
+    lowest = bend * (50 / 250) ** 2     # the two middle columns are not at the center
+
+    rng = np.random.default_rng(0)
+    points, keys = [], []
+    for frame_id in range(20):
+        rig_from_boards = make_pose(rng.uniform(-0.5, 0.5, 3), rng.uniform(-500, 500, 3))
+        move = make_pose(np.eye(3), [0, shift if frame_id >= 15 else 0, 0])
+        for board_id, shape in ((0, flat), (1, transform_points(move @ second_pose, bent))):
+            points.append(transform_points(rig_from_boards, shape) + rng.normal(0, 0.1, (36, 3)))
+            keys += [(frame_id, board_id, corner_id) for corner_id in range(36)]
+    corners = Corners(np.empty(0), np.empty(0), np.empty(0), np.array(keys))
+
+    result = check_boards(np.concatenate(points), corners, boards, [[0, 1]])
+
+    first, second = result["flatness"]
+    assert not first["is_bent"]
+    assert second["is_bent"] == (bend > 0)
+    assert second["bend"] == pytest.approx(bend - lowest, abs=0.3)
+    pair, = result["shifts"]
+    assert pair["moved_frames"] == (list(range(15, 20)) if shift else [])
+    assert pair["shift_max"] == pytest.approx(shift, abs=0.5)
+
+    # --- Boards that are not fixed together may move ---
+    assert not check_boards(np.concatenate(points), corners, boards, [[0], [1]])["shifts"]
+
+
+@pytest.mark.parametrize("frames, text", [([5], "5"), ([0, 1, 2, 4, 7, 8], "0-2, 4, 7-8")])
+def test_frames_are_written_in_a_short_way(frames: list[int], text: str) -> None:
+    """Frames in a row are one range."""
+    assert frames_to_text(frames) == text

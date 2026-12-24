@@ -236,6 +236,17 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
 
    The better calibration has the smaller `Square side error`, `Board corner error` and `Other cameras check`. Don't compare `Reprojection error` here: it always comes from the own images of each calibration.
 
+8. **Check on new images with another board** (optional)
+
+   How good is the calibration on images that it has never seen? The cameras are taken from `calibrated_cameras_data.yml` and are not changed:
+
+   ```bash
+   python python_utils/validate_calibration.py configs/2026_12_01_lab_validation.yml
+   ```
+
+   The config has the format of the calibration configs: the new board, the new images, and the calibration to check in `cam_params_path`.
+   The board can have any size, but its markers must be from `DICT_6X6`. The numbers are explained in [`python_utils/README.md`](python_utils/README.md).
+
 If the result is bad, the most common reasons are: a board that is not flat, boards that moved relative to each other, blurred images, cameras that are not synchronized, and too few images where two cameras see the same board.
 Remove the bad frames or record more images, and calibrate again.
 

@@ -9,6 +9,7 @@ Measures how good a calibration is, and compares several calibrations:
 
 The main idea: each board corner seen by 2 or more cameras is triangulated to a 3D point with the calibrated cameras.
 The real shape of the boards is known, so the 3D points show the real error of the calibration, not only pixels.
+They also show if a board is bent, or if boards that must be fixed together moved: the calibration assumes neither.
 The charts are drawn by `calibration_charts.py`, only if matplotlib is installed.
 
 All distances have the unit of `square_size` in the config of the calibration.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 
 # === Third-Party Libraries ===
@@ -41,6 +43,11 @@ MIN_RAY_ANGLE_DEG = 3.0
 
 # A smaller piece of a board says little about its shape
 MIN_CORNERS_PER_BOARD = 6
+
+# Bent boards and boards that moved, in squares: more than 2 mm for a square of 100 mm gives a warning
+MAX_BEND = 0.02
+MAX_SHIFT = 0.02
+MIN_FRAMES = 5      # fewer frames say little about the boards
 
 # The image is split to 8 x 8 cells to measure which part of it has corners
 COVERAGE_GRID = 8
@@ -105,6 +112,7 @@ class Measurements:
     corner_errors: np.ndarray
     scales: np.ndarray
     other_cameras: dict[str, tuple[np.ndarray, np.ndarray]]  # camera name -> see `check_with_other_cameras`
+    boards: dict[str, list[dict]]                           # see `check_boards`
 
 
 # --- Metrics ---
@@ -118,7 +126,7 @@ def evaluate(folder: Path, keypoints_path: Path | None = None) -> dict:
         keypoints_path: Corners to measure with, by default the corners of this calibration
 
     Returns:
-        "summary": the main numbers, "cameras": the numbers of each camera.
+        "summary": the main numbers, "cameras": the numbers of each camera, "boards": see `check_boards`.
         A number is NaN if it can't be measured, for example when no corner is seen by two cameras
     """
     return summarize(measure(folder, keypoints_path))
@@ -127,7 +135,8 @@ def evaluate(folder: Path, keypoints_path: Path | None = None) -> dict:
 def measure(folder: Path, keypoints_path: Path | None = None) -> Measurements:
     """Load the results of one calibration and measure all errors. The arguments are the same as in `evaluate`."""
     rig = load_rig(folder / "calibrated_cameras_data.yml")
-    boards = load_boards(find_file(folder, "calibrated_objects_data.yml"))
+    objects_path = find_file(folder, "calibrated_objects_data.yml")
+    boards = load_boards(objects_path)
     corners = load_corners(keypoints_path or find_file(folder, "detected_keypoints_data.yml"), rig)
     points = triangulate(rig, corners)
     side_errors, side_distances, corner_errors, scales = compare_with_boards(rig, points, corners, boards)
@@ -145,6 +154,7 @@ def measure(folder: Path, keypoints_path: Path | None = None) -> Measurements:
             camera.name: check_with_other_cameras(rig, corners, camera_id)
             for camera_id, camera in enumerate(rig.cameras)
         },
+        boards=check_boards(points, corners, boards, load_board_groups(objects_path)),
     )
 
 
@@ -181,7 +191,7 @@ def summarize(measured: Measurements) -> dict:
         "points_3d": nb_points,
         "points_3d_percent": 100 * nb_points / max(1, int((corners.nb_cameras() >= 2).sum())),
     }
-    return {"summary": summary, "cameras": cameras}
+    return {"summary": summary, "cameras": cameras, "boards": measured.boards}
 
 
 def triangulate(rig: Rig, corners: Corners) -> np.ndarray:
@@ -250,7 +260,7 @@ def compare_with_boards(
         measured, real = points[mask], board[corners.points[mask, 2]]
 
         # --- Sides of the squares: pairs of corners with the smallest distance on the board ---
-        square_size = np.linalg.norm(board[1:] - board[0], axis=1).min()
+        square_size = square_size_of(board)
         first, second = np.triu_indices(len(real), k=1)
         real_length = np.linalg.norm(real[first] - real[second], axis=1)
         measured_length = np.linalg.norm(measured[first] - measured[second], axis=1)
@@ -264,15 +274,79 @@ def compare_with_boards(
 
         # --- Shape and size of the whole board ---
         if len(real) >= MIN_CORNERS_PER_BOARD:
-            real, measured = real - real.mean(axis=0), measured - measured.mean(axis=0)
-            u, singular_values, vt = np.linalg.svd(measured.T @ real)
-            signs = np.array([1, 1, np.linalg.det(u @ vt)])
-            rotation = u @ np.diag(signs) @ vt
-            corner_errors.append(np.linalg.norm(real @ rotation.T - measured, axis=1))
-            scales.append((singular_values * signs).sum() / (real**2).sum())
+            pose, scale = fit_board(real, measured)
+            corner_errors.append(np.linalg.norm(transform_points(pose, real) - measured, axis=1))
+            scales.append(scale)
     return (
         np.concatenate(side_errors), np.concatenate(side_distances), np.concatenate(corner_errors), np.array(scales)
     )
+
+
+def check_boards(
+    points: np.ndarray,
+    corners: Corners,
+    boards: dict[int, np.ndarray],
+    groups: list[list[int]],
+) -> dict[str, list[dict]]:
+    """
+    Check what the calibration assumes: the boards are flat, and boards seen together never move relative to each other.
+
+    Only whole boards are used. A bent board then has the same small error of the pose in each frame, not a shift.
+
+    Args:
+        points: (P, 3) triangulated points
+        corners: Detected corners, to know the frame, board and corner of each point
+        boards: Board id -> (K, 3) real corners of the board
+        groups: Ids of the boards that are fixed together
+
+    Returns:
+        "flatness": for each board how far it is from a plane, from its lowest to its highest corner.
+        "shifts": for each pair of fixed boards how far the second one is from its usual place next to the first one
+        (mean of its corners), and the frames where it is too far.
+        Boards with less than `MIN_FRAMES` frames have NaN, such pairs are skipped
+    """
+    # --- Pose of each whole board in each frame ---
+    poses = {board_id: {} for board_id in boards}           # board id -> frame -> measured_from_real
+    heights = {board_id: [] for board_id in boards}         # board id -> distance of each corner from the plane
+    is_found = np.isfinite(points[:, 0])
+    for frame_id, board_id in np.unique(corners.points[is_found, :2], axis=0).tolist():
+        mask = is_found & (corners.points[:, 0] == frame_id) & (corners.points[:, 1] == board_id)
+        board = boards[board_id]
+        if mask.sum() < len(board):
+            continue
+        pose, _ = fit_board(board, points[mask])
+        poses[board_id][frame_id] = pose
+        normal = np.linalg.svd(board - board.mean(axis=0))[2][2]
+        heights[board_id].append((transform_points(invert_pose(pose), points[mask]) - board) @ normal)
+
+    # --- Bend: the noise disappears in the median of the frames, the shape of the board stays ---
+    flatness = []
+    for board_id, board in boards.items():
+        is_enough = len(heights[board_id]) >= MIN_FRAMES
+        bend = float(np.ptp(np.median(heights[board_id], axis=0))) if is_enough else float("nan")
+        flatness.append({
+            "board": board_id, "square_size": square_size_of(board), "frames": len(heights[board_id]), "bend": bend,
+            "is_bent": bend > MAX_BEND * square_size_of(board),
+        })
+
+    # --- Shift: place the second board next to the first one, it must be the same place in all frames ---
+    shifts = []
+    for first, second in (pair for group in groups for pair in combinations(group, 2)):
+        frames = sorted(poses[first].keys() & poses[second].keys())
+        if len(frames) < MIN_FRAMES:
+            continue
+        places = np.array([
+            transform_points(invert_pose(poses[first][frame_id]) @ poses[second][frame_id], boards[second])
+            for frame_id in frames
+        ])
+        distances = np.linalg.norm(places - np.median(places, axis=0), axis=2).mean(axis=1)
+        is_moved = distances > MAX_SHIFT * square_size_of(boards[second])
+        shifts.append({
+            "boards": [first, second], "frames": len(frames),
+            "shift_median": float(np.median(distances)), "shift_max": float(distances.max()),
+            "moved_frames": [frame_id for frame_id, moved in zip(frames, is_moved) if moved],
+        })
+    return {"flatness": flatness, "shifts": shifts}
 
 
 def check_with_other_cameras(rig: Rig, corners: Corners, camera_id: int) -> tuple[np.ndarray, np.ndarray]:
@@ -349,6 +423,22 @@ def coverage_percent(pixels: np.ndarray, image_size: tuple[int, int]) -> float:
 
 
 # --- Small helpers ---
+
+def fit_board(real: np.ndarray, measured: np.ndarray) -> tuple[np.ndarray, float]:
+    """Return the 4x4 pose that moves the real corners (N, 3) closest to the measured ones, and the measured scale."""
+    real_center, measured_center = real.mean(axis=0), measured.mean(axis=0)
+    real = real - real_center
+    u, singular_values, vt = np.linalg.svd((measured - measured_center).T @ real)
+    signs = np.array([1, 1, np.linalg.det(u @ vt)])
+    rotation = u @ np.diag(signs) @ vt
+    pose = make_pose(rotation, measured_center - rotation @ real_center)
+    return pose, (singular_values * signs).sum() / (real**2).sum()
+
+
+def square_size_of(board: np.ndarray) -> float:
+    """Return the size of one square: the smallest distance between two corners."""
+    return float(np.linalg.norm(board[1:] - board[0], axis=1).min())
+
 
 def camera_rays(rig: Rig, corners: Corners) -> tuple[np.ndarray, np.ndarray]:
     """Return the start (N, 3) and the direction (N, 3) of the ray of each corner, in the rig coordinates."""
@@ -438,6 +528,11 @@ def load_boards(path: Path) -> dict[int, np.ndarray]:
     return boards
 
 
+def load_board_groups(path: Path) -> list[list[int]]:
+    """Load which boards are fixed together from `calibrated_objects_data.yml`: the board ids of each object."""
+    return [np.unique(values["points"][3]).astype(int).tolist() for values in read_yaml(path).values()]
+
+
 def load_corners(path: Path, rig: Rig) -> Corners:
     """Load the corners that the cameras of the rig detected from `detected_keypoints_data.yml`."""
     content = read_yaml(path)
@@ -473,46 +568,138 @@ def load_reprojection_errors(path: Path) -> dict[tuple[int, str], np.ndarray]:
 
 # --- Output ---
 
+DISTANCE = "distance"   # a unit: replaced by the unit of the calibration, for example mm
+
 SUMMARY_ROWS = [
-    # Name in the table, key in the summary, format
-    ("Reprojection error, px", "reprojection_px", ".4f"),
-    ("Square side error", "square_side_error", ".3g"),
-    ("  95 % are below", "square_side_error_p95", ".3g"),
-    ("Board corner error", "board_corner_error", ".3g"),
-    ("  95 % are below", "board_corner_error_p95", ".3g"),
-    ("Scale error, %", "scale_error_percent", "+.3f"),
-    ("Other cameras check, px", "other_cameras_px", ".4f"),
-    ("Other cameras check, distance", "other_cameras_distance", ".3g"),
-    ("3D points used", "points_3d", "d"),
-    ("  % of seen by 2+ cameras", "points_3d_percent", ".1f"),
+    # Name, unit, key in the summary, format (not used for distances), what it means
+    ("Reprojection error", "px", "reprojection_px", ".3f", "detected corner to the projected one, own images"),
+    ("Other cameras check", "px", "other_cameras_px", ".3f", "what a camera sees to what the other cameras say"),
+    ("", DISTANCE, "other_cameras_distance", "", "the same as a distance at the board"),
+    ("Square side error", DISTANCE, "square_side_error", "", "length of a square side, measured in 3D"),
+    ("  95 % are below", DISTANCE, "square_side_error_p95", "", ""),
+    ("Board corner error", DISTANCE, "board_corner_error", "", "corner measured in 3D to the ideal flat board"),
+    ("  95 % are below", DISTANCE, "board_corner_error_p95", "", ""),
+    ("Scale error", "%", "scale_error_percent", "+.3f", "all distances are too long (+) or too short (-)"),
+    ("3D points used", "", "points_3d", "d", "corners measured in 3D"),
+    ("  of seen by 2+ cameras", "%", "points_3d_percent", ".0f", ""),
 ]
 CAMERA_COLUMNS = [
-    ("images", "images", "d"),
-    ("coverage, %", "coverage_percent", ".0f"),
-    ("reprojection, px", "reprojection_px", ".4f"),
-    ("others check, px", "other_cameras_px", ".4f"),
-    ("distance", "other_cameras_distance", ".3g"),
-    ("corners", "other_cameras_corners", "d"),
+    # Name, unit, key, format (not used for distances)
+    ("images", "", "images", "d"),
+    ("coverage", "%", "coverage_percent", ".0f"),
+    ("reprojection", "px", "reprojection_px", ".3f"),
+    ("others check", "px", "other_cameras_px", ".3f"),
+    ("others check", DISTANCE, "other_cameras_distance", ""),
+    ("corners checked", "", "other_cameras_corners", "d"),
 ]
+COLUMN_WIDTH = 17
 
 
-def print_metrics(folders: list[Path], results: list[dict]) -> None:
-    """Print one table for each calibration and one table that compares them."""
+def print_metrics(folders: list[Path], results: list[dict], unit: str) -> None:
+    """
+    Print the cameras and boards of each calibration, one table that compares the calibrations, and the warnings.
+
+    Args:
+        folders: Folders of the calibrations
+        results: Their numbers from `summarize`
+        unit: Name of the unit of `square_size`, only for the titles
+    """
+    # 2 decimals for a square of 100 mm, 5 for the same square in meters
+    # The sizes come from the corners, so they are rounded: 99.9999 is 100
+    squares = sorted({float(f"{b['square_size']:.4g}") for result in results for b in result["boards"]["flatness"]})
+    distance_format = f".{max(0, 4 - int(np.floor(np.log10(squares[0]))))}f"
+    print(f"\nDistances are in {unit}: a square of the boards is {', '.join(f'{size:g}' for size in squares)} {unit}")
+
     for number, (folder, result) in enumerate(zip(folders, results), start=1):
-        print(f"\n[{number}] {folder}\n")
-        width = max(len(name) for name in result["cameras"])
-        print("  " + " " * width + "".join(f"  {title}" for title, _, _ in CAMERA_COLUMNS))
-        for name, camera in result["cameras"].items():
-            cells = [f"  {to_text(camera[key], form):>{len(title)}}" for title, key, form in CAMERA_COLUMNS]
-            print(f"  {name:<{width}}" + "".join(cells))
-        not_checked = [name for name, camera in result["cameras"].items() if not camera["is_checked"]]
-        if not_checked:
-            print("\n  ⚠️  No common corners with other cameras, the position is NOT checked:", ", ".join(not_checked))
+        print(f"\n\n[{number}] {folder}")
+        print_table(
+            "CAMERAS   coverage: part of the image that has corners",
+            [(title, unit if of == DISTANCE else of) for title, of, _, _ in CAMERA_COLUMNS],
+            {
+                name: [to_text(camera[key], form or distance_format) for _, _, key, form in CAMERA_COLUMNS]
+                for name, camera in result["cameras"].items()
+            },
+        )
+        print_table(
+            "BOARDS   bend: lowest to highest corner, 0 is flat",
+            [("whole in frames", ""), ("bend", unit)],
+            {
+                f"board {board['board']}": [str(board["frames"]), to_text(board["bend"], distance_format)]
+                for board in result["boards"]["flatness"]
+            },
+        )
+        if result["boards"]["shifts"]:
+            print_table(
+                "BOARD PAIRS   shift: from the usual place next to the other board, 0 is fixed together",
+                [("both in frames", ""), ("median shift", unit), ("biggest shift", unit), ("moved in frames", "")],
+                {
+                    "boards {} and {}".format(*pair["boards"]): [
+                        str(pair["frames"]), format(pair["shift_median"], distance_format),
+                        format(pair["shift_max"], distance_format), str(len(pair["moved_frames"])),
+                    ]
+                    for pair in result["boards"]["shifts"]
+                },
+            )
 
-    print("\nSummary (errors: closer to 0 is better)\n")
-    print(" " * 32 + "".join(f"{f'[{number}]':>10}" for number in range(1, len(results) + 1)))
-    for title, key, form in SUMMARY_ROWS:
-        print(f"  {title:<30}" + "".join(f"{to_text(result['summary'][key], form):>10}" for result in results))
+    # --- One column per calibration ---
+    print("\n\nSUMMARY   closer to 0 is better")
+    print(" " * 34 + "".join(f"{f'[{number}]':>10}" for number in range(1, len(results) + 1)))
+    for title, row_unit, key, form, meaning in SUMMARY_ROWS:
+        cells = "".join(f"{to_text(result['summary'][key], form or distance_format):>10}" for result in results)
+        print(f"  {title:<26}{unit if row_unit == DISTANCE else row_unit:<6}{cells}   {meaning}".rstrip())
+
+    warnings = [
+        f"[{number}] {text}"
+        for number, result in enumerate(results, start=1) for text in warnings_of(result, unit, distance_format)
+    ]
+    if warnings:
+        print("\n\nWARNINGS")
+        for text in warnings:
+            print(f"  ⚠️  {text}")
+
+
+def print_table(title: str, columns: list[tuple[str, str]], rows: dict[str, list[str]]) -> None:
+    """Print a table. The columns are (name, unit), the rows are name -> cells."""
+    width = max(len(name) for name in rows)
+    names, units = ["".join(f"{text:>{COLUMN_WIDTH}}" for text in texts) for texts in zip(*columns)]
+    print(f"\n  {title}\n")
+    print(f"  {'':<{width}}{names}")
+    print(f"  {'':<{width}}{units}".rstrip())
+    print("  " + "─" * (width + len(names)))
+    for name, cells in rows.items():
+        print(f"  {name:<{width}}" + "".join(f"{cell:>{COLUMN_WIDTH}}" for cell in cells))
+
+
+def warnings_of(result: dict, unit: str, distance_format: str) -> list[str]:
+    """Return what makes the calibration less reliable."""
+    texts = []
+    not_checked = [name for name, camera in result["cameras"].items() if not camera["is_checked"]]
+    if not_checked:
+        texts.append(f"No common corners with other cameras, the position is NOT checked: {', '.join(not_checked)}")
+    squares = {board["board"]: board["square_size"] for board in result["boards"]["flatness"]}
+    for board in result["boards"]["flatness"]:
+        if board["is_bent"]:
+            texts.append(
+                f"Board {board['board']} is bent by {board['bend']:{distance_format}} {unit} "
+                f"(limit {MAX_BEND * board['square_size']:g} {unit}). The calibration assumes a flat board"
+            )
+    for pair in result["boards"]["shifts"]:
+        if pair["moved_frames"]:
+            first, second = pair["boards"]
+            texts.append(
+                f"Boards {first} and {second} moved relative to each other by up to "
+                f"{pair['shift_max']:{distance_format}} {unit} (limit {MAX_SHIFT * squares[second]:g} {unit}). "
+                f"The calibration assumes that they are fixed\n"
+                f"          Moved in {len(pair['moved_frames'])} of {pair['frames']} frames: "
+                f"{frames_to_text(pair['moved_frames'])}"
+            )
+    return texts
+
+
+def frames_to_text(frames: list[int]) -> str:
+    """Write sorted frame numbers in a short way: "0-5, 7, 9-10"."""
+    parts = np.split(frames, np.flatnonzero(np.diff(frames) > 1) + 1)
+    return ", ".join(str(part[0]) if len(part) == 1 else f"{part[0]}-{part[-1]}" for part in parts)
 
 
 def to_text(value: float, form: str) -> str:
@@ -537,6 +724,11 @@ def main() -> None:
         help="detected_keypoints_data.yml to measure all calibrations with the same corners. "
         "The best is a recording that was not used for the calibration",
     )
+    parser.add_argument(
+        "--unit",
+        default="mm",
+        help="Name of the unit of square_size in the config of the calibration, only for the tables. Default: mm",
+    )
     args = parser.parse_args()
 
     try:
@@ -544,7 +736,7 @@ def main() -> None:
     except CalibrationError as error:
         raise SystemExit(f"ERROR: {error}") from error
     results = [summarize(measured) for measured in measurements]
-    print_metrics(args.calib_data, results)
+    print_metrics(args.calib_data, results, args.unit)
 
     print()
     for folder, result in zip(args.calib_data, results):
