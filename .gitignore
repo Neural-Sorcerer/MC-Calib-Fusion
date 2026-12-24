@@ -1,6 +1,8 @@
 # Custom
 data/
 tv_patterns/
+# State file of the Arena SDK (Helios)
+persist.json
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

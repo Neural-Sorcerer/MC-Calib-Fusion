@@ -18,28 +18,34 @@ conda create -n mc-calib python=3.12
 conda activate mc-calib
 pip install -e ".[all]"
 
-# 2. Calibrate. The results are saved to `save_path` of the config
+# 2. Collect the images of the boards. This script is only for the GT-LAB rig, for another rig prepare your own
+./data_collection/gt_lab/run_collection.sh out=data/my_dataset/images
+
+# 3. Calibrate. The results are saved to `save_path` of the config
 mc-calib calibrate configs/my_config.yml
 
-# 3. Check the accuracy: tables and charts
+# 4. Check the accuracy: tables and charts
 python python_utils/calibration_metrics.py -d data/my_dataset/results
 
 # --- Optional: TVs, wall markers and health check of the cameras ---
-# 4. Create the images to show full screen on the TVs
+# 5. Create the images to show full screen on the TVs
 python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
 
-# 5. Find the poses of the TVs and wall markers. The images are read from `root_path` of the config
+# 6. Collect the images of the TVs and wall markers, nothing moves. Only for the GT-LAB rig, as step 2
+./data_collection/gt_lab/run_collection.sh out=data/my_dataset/images_tvs_markers
+
+# 7. Find the poses of the TVs and wall markers. The images are read from `root_path` of the config
 python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
 
-# 6. Any time later: check on 1-3 new images per camera that no camera moved
+# 8. Any time later: check on 1-3 new images per camera that no camera moved
 python -m mc_calib.scene check configs/2026_12_01_lab_tvs_markers.yml /path/to/new_capture
 
 # --- See the result ---
-# 7. Look at the cameras in 3D in the browser, with the TVs and wall markers if step 5 was done
+# 9. Look at the cameras in 3D in the browser, with the TVs and wall markers if step 7 was done
 python python_utils/show_cameras.py -d data/my_dataset/results
 ```
 
-Steps 2 and 3 are explained in [Calibration Steps](#calibration-steps), steps 4-6 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional), step 7 in [Look at the Cameras in 3D](#look-at-the-cameras-in-3d).
+Steps 2-4 are explained in [Calibration Steps](#calibration-steps), steps 5-8 in [TVs, Wall Markers and Health Check](#tvs-wall-markers-and-health-check-optional), step 9 in [Look at the Cameras in 3D](#look-at-the-cameras-in-3d).
 
 ## How It Works
 
@@ -100,6 +106,7 @@ src/mc_calib/
 ├── geometry/       # math: poses, projection, PnP, hand-eye, bundle adjustment
 └── files/          # reading and writing of images and yml files
 
+data_collection/    # scripts that capture the images, only for the GT-LAB rig
 python_utils/       # scripts to check the results
 ```
 
@@ -149,6 +156,15 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
 
    - **Folders**: list them in `camera_names`. Use only latin letters, digits, `_` and `-`, and start with a letter or `_`. The first camera is the origin of all poses.
    - **Images**: `jpg`, `jpeg`, `png`, `bmp`, `jp2`, `tif`, `tiff`. Other files and subfolders are ignored. If a camera has no image for a frame, only this camera is skipped in this frame.
+
+   In the GT-LAB this script does it: it checks that all cameras are synchronized, shows them live and saves one shot of every camera on `Space`.
+
+   ```bash
+   ./data_collection/gt_lab/run_collection.sh out=data/my_dataset/images
+   ```
+
+   It works only with the hardware of the GT-LAB. For another rig prepare your own script or modify this one, only the folders above matter.
+   Everything about it is in [`data_collection/gt_lab/README.md`](data_collection/gt_lab/README.md).
 
 3. **Write a config**
 
@@ -237,6 +253,7 @@ The unit of all distances is the unit of `square_size` in the config.
 Its config describes what the TVs show and which markers are on the walls: [configs/2026_12_01_lab_tvs_markers.yml](configs/2026_12_01_lab_tvs_markers.yml),
 and where the images are (`root_path`) and where the results go (`save_path`).
 A capture is the same as for the calibration: one folder per camera (`cam_0/00000.png`, ...), a few images of a still scene.
+In the GT-LAB use the same [script](data_collection/gt_lab/README.md) for it.
 
 ```bash
 # 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py). The names have the specs:
