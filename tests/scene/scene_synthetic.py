@@ -46,7 +46,7 @@ def make_scene_config(
 ) -> SceneConfig:
     """Return the config of the synthetic scene."""
     return SceneConfig(
-        calibration_path=calibration_path, root_path=None, save_path=calibration_path.parent, max_frames=3,
+        calibration_path=calibration_path, images_path=None, save_path=calibration_path.parent, max_frames=3,
         tv_pattern=tv_pattern, num_square_width=16, num_square_height=9,
         charuco_dictionary="DICT_5X5_1000", charuco_marker_ratio=0.75, apriltag_dictionary="DICT_APRILTAG_36h11",
         tvs=tuple(TVS), tv_x_order=tv_x_order, markers=MARKERS, at_distance_mm=3000, warn_mm=8, fail_mm=12,

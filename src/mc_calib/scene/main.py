@@ -22,7 +22,7 @@ import cv2
 # === Local ===
 from mc_calib.console import setup_console
 from mc_calib.errors import CalibrationError
-from mc_calib.scene.config import SceneConfig
+from mc_calib.scene.config import PATTERNS, SceneConfig
 from mc_calib.scene.health import IMAGES_FOLDER_NAME, check_scene, exit_code
 from mc_calib.scene.mapping import MARKERS_FILE_NAME, map_scene
 from mc_calib.scene.targets import tv_pattern_image, tv_pattern_name
@@ -50,7 +50,7 @@ def main() -> None:
         "capture",
         type=Path,
         nargs="?",
-        help="Folder with one image folder per camera, by default root_path of the config",
+        help="Folder with one image folder per camera, by default images_path of the config",
     )
     scene_map.add_argument(
         "-o", "--output",
@@ -74,9 +74,9 @@ def main() -> None:
         if args.command == "create-patterns":
             _save_patterns(config, args.output)
         elif args.command == "map":
-            capture = args.capture or config.root_path
+            capture = args.capture or config.images_path
             if capture is None:
-                raise CalibrationError("No images: set \"root_path\" in the config or give the folder in the command")
+                raise CalibrationError("No images: set \"images_path\" in the config or give the folder in the command")
             map_scene(config, capture, args.output or config.save_path)
         else:
             map_path = args.map or config.save_path / MARKERS_FILE_NAME
@@ -88,12 +88,18 @@ def main() -> None:
 
 
 def _save_patterns(config: SceneConfig, folder: Path) -> None:
-    """Write one image per TV, its specs are in the file name."""
-    folder.mkdir(parents=True, exist_ok=True)
-    for tv in config.tvs:
-        path = folder / f"{tv_pattern_name(config, tv)}.png"
-        cv2.imwrite(str(path), tv_pattern_image(config, tv))
-        log.info("%s: %s", tv.name, path)
+    """Write one image per TV for every pattern to its own folder, the specs are in the file name."""
+    for pattern in PATTERNS:
+        try:
+            pattern_config = config.with_pattern(pattern)
+        except CalibrationError as error:
+            log.warning("No %s: %s", pattern, error)
+            continue
+        (folder / pattern).mkdir(parents=True, exist_ok=True)
+        for tv in config.tvs:
+            path = folder / pattern / f"{tv_pattern_name(pattern_config, tv)}.png"
+            cv2.imwrite(str(path), tv_pattern_image(pattern_config, tv))
+            log.info("%s: %s", tv.name, path)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ number_y_square_per_board: []
 square_size_per_board: []  # [0.053, 0.12]m [0.53, 1.2]dm [5.3, 12]cm [53, 120]mm
 
 ######################################## Cameras ########################################
-# Image folders in root_path, also the names of the cameras in the results. The first camera is the origin
+# Image folders in images_path, also the names of the cameras in the results. The first camera is the origin
 camera_names: ["Cam_001", "Cam_002"]
 distortion_per_camera: []  # [] -> distortion_model for all cameras, or one value per camera in the order of camera_names
 distortion_model: 0      # 0: Brown (perspective), 1: Kannala (fisheye)
@@ -25,7 +25,7 @@ cam_params_path: "../../data/DeltaX/calibrated_cameras_data_max.yml"  # initial 
 fix_intrinsic: 1         # 0: refine intrinsics, 1: keep them fixed
 
 ######################################## Images ########################################
-root_path: "../../data/DeltaX"
+images_path: "../../data/DeltaX"
 keypoints_path: "None"   # path to detected_keypoints_data.yml to skip the detection
 min_perc_pts: 0.5        # min share of board corners visible to accept a detection
 refine_corner: 1         # 1: subpixel corner refinement
@@ -38,6 +38,5 @@ he_approach: 0           # hand-eye method for cameras without common view. 0: b
 
 ######################################## Output ########################################
 save_path: "../../data/DeltaX"
-board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
 save_detection: 1        # save images with detected corners
 save_reprojection: 1     # save images with reprojected corners

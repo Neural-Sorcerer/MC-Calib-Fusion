@@ -20,7 +20,7 @@ square_size_per_board: []
 ######################################## Camera Parameters ###################################################
 distortion_model: 0             # 0:Brown (perspective) // 1: Kannala (fisheye)
 distortion_per_camera : []         # specify the model per camera, #leave "distortion_per_camera" empty [] if they all follow the same model (make sure that the vector is as long as cameras nb)
-camera_names: ["Cam_001", "Cam_002", "Cam_003", "Cam_004"]  # image folders in root_path, also the names of the cameras in the results. The order is the same as in distortion_per_camera
+camera_names: ["Cam_001", "Cam_002", "Cam_003", "Cam_004"]  # image folders in images_path, also the names of the cameras in the results. The order is the same as in distortion_per_camera
 refine_corner: 1           # activate or deactivate the corner refinement
 min_perc_pts: 0.5           # min percentage of points visible to assume a good detection
 
@@ -28,7 +28,7 @@ cam_params_path: "None"   # file with cameras intrinsics to initialize the intri
 fix_intrinsic: 0 #if 1 then the intrinsic parameters will not be estimated nor refined (initial value needed)
 
 ######################################## Images Parameters ###################################################
-root_path: "../../data/Blender_Images/Scenario_4/Images"
+images_path: "../../data/Blender_Images/Scenario_4/Images"
 
 ######################################## Optimization Parameters #############################################
 ransac_threshold: 10       # RANSAC threshold in pixel (keep it high just to remove strong outliers)

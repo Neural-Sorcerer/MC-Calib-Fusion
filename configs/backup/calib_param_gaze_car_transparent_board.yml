@@ -15,14 +15,14 @@ number_y_square_per_board: []
 square_size_per_board: []
 
 ######################################## Cameras ########################################
-# Image folders in root_path, also the names of the cameras in the results. The first camera is the origin
+# Image folders in images_path, also the names of the cameras in the results. The first camera is the origin
 camera_names: ["Cam_001", "Cam_002"]
 distortion_per_camera: [0, 0]  # same order as camera_names. 0: Brown (perspective), 1: Kannala (fisheye)
 cam_params_path: "None"  # initial intrinsics, "None" to estimate them from images, for example "../../data/ti_car_env_2026-02-19/initial_papams/calibrated_cameras_data_initial.yml"
 intrinsic_sigma_per_camera: [-1, -1]  # same order as camera_names. -1: refine freely, 0: keep fixed, > 0: soft limit in px on how far the intrinsics may move
 
 ######################################## Images ########################################
-root_path: "../../data/ti_car_env_2026-02-19/images/"
+images_path: "../../data/ti_car_env_2026-02-19/images/"
 keypoints_path: "None"   # path to detected_keypoints_data.yml to skip the detection
 min_perc_pts: 0.2        # min share of board corners visible to accept a detection
 refine_corner: 1         # 1: subpixel corner refinement
@@ -35,6 +35,5 @@ he_approach: 0           # hand-eye method for cameras without common view. 0: b
 
 ######################################## Output ########################################
 save_path: "../../data/ti_car_env_2026-02-19/results/"
-board_poses_file_name: "calibrated_boards_poses_data.yml"  # "None" to skip this file
 save_detection: 1        # save images with detected corners
 save_reprojection: 1     # save images with reprojected corners

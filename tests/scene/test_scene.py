@@ -18,6 +18,7 @@ from mc_calib.scene import health, images, mapping
 from mc_calib.scene import reference as reference_module
 from mc_calib.scene.config import SceneConfig
 from mc_calib.scene.fitting import fit_target
+from mc_calib.scene.main import _save_patterns
 from mc_calib.scene.mapping import IMAGES_FOLDER_NAME, MARKERS_FILE_NAME, TVS_FILE_NAME, map_scene
 from mc_calib.scene.targets import all_targets
 from tests.scene.scene_synthetic import (
@@ -40,22 +41,22 @@ def test_lab_config_can_be_loaded() -> None:
     config = SceneConfig.load(LAB_CONFIG)
     assert [tv.name for tv in config.tvs] == ["tv_1", "tv_2", "tv_3"]
     assert len(all_targets(config)) == 3 + 14
-    assert ROOT / "data" in config.root_path.resolve().parents
+    assert ROOT / "data" in config.images_path.resolve().parents
     assert ROOT / "data" in config.save_path.resolve().parents
 
 
 def test_paths_of_the_config(tmp_path: Path) -> None:
     """The paths are relative to the config. Without save_path the files go next to the calibration file."""
     raw = read_yaml(LAB_CONFIG)
-    raw.update(calibration_path="results/cameras.yml", root_path="images", save_path="scene")
+    raw.update(calibration_path="results/cameras.yml", images_path="images", save_path="scene")
     write_yaml(tmp_path / "scene.yml", raw)
     config = SceneConfig.load(tmp_path / "scene.yml")
-    assert (config.root_path, config.save_path) == (tmp_path / "images", tmp_path / "scene")
+    assert (config.images_path, config.save_path) == (tmp_path / "images", tmp_path / "scene")
 
-    del raw["root_path"], raw["save_path"]
+    del raw["images_path"], raw["save_path"]
     write_yaml(tmp_path / "scene.yml", raw)
     config = SceneConfig.load(tmp_path / "scene.yml")
-    assert (config.root_path, config.save_path) == (None, tmp_path / "results")
+    assert (config.images_path, config.save_path) == (None, tmp_path / "results")
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -66,6 +67,7 @@ def test_paths_of_the_config(tmp_path: Path) -> None:
     ({"tv_pattern": "charuco", "markers": [{"dictionary": "DICT_5X5_1000", "ids": [1], "size_mm": 150}]},
      "the TVs show it"),
     ({"warn_mm": 20}, "warn_mm"),
+    ({"root_path": "images"}, "images_path"),
 ])
 def test_wrong_config(tmp_path: Path, changes: dict, message: str) -> None:
     """A wrong scene config is refused with a message that names the problem."""
@@ -295,3 +297,12 @@ def test_check_finds_a_moved_camera_and_a_moved_tv(tmp_path: Path, monkeypatch: 
     # tv_2 pushed by 50 mm: the cameras are fine
     pushed = {**poses, "tv_2": make_pose(poses["tv_2"][:3, :3], poses["tv_2"][:3, 3] + [50, 0, 0])}
     assert check(cameras, pushed) == (0, {"cam_0": "OK", "cam_1": "OK", "cam_2": "OK"})
+
+
+def test_create_patterns(tmp_path: Path) -> None:
+    """Every pattern has its own folder with one image per TV."""
+    config = SceneConfig.load(LAB_CONFIG)
+    _save_patterns(config, tmp_path)
+    for pattern in ("charuco", "checkerboard", "apriltag"):
+        names = sorted(path.name for path in (tmp_path / pattern).iterdir())
+        assert [name[:len(f"tv_1_{pattern}_16x9")] for name in names] == [f"tv_{i}_{pattern}_16x9" for i in (1, 2, 3)]

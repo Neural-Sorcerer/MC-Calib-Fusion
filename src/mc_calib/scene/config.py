@@ -7,7 +7,7 @@ What is shown on the TVs, which markers are on the walls and how far a camera ma
 from __future__ import annotations
 
 # === Standard Libraries ===
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,8 @@ from mc_calib.errors import CalibrationError
 from mc_calib.files.yaml_file import read_yaml
 
 
-__all__ = ["APRILTAG", "CHARUCO", "CHECKERBOARD", "MarkerConfig", "SceneConfig", "TvConfig", "get_dictionary"]
+__all__ = ["APRILTAG", "CHARUCO", "CHECKERBOARD", "PATTERNS", "MarkerConfig", "SceneConfig", "TvConfig",
+           "get_dictionary"]
 
 # What the TVs show
 CHARUCO = "charuco"             # each TV its own board, so it is known which TV is seen. Partly visible boards work
@@ -64,7 +65,7 @@ class SceneConfig:
     """Everything the scene tool needs to know."""
 
     calibration_path: Path
-    root_path: Path | None      # images for `map`, one folder per camera
+    images_path: Path | None      # images for `map`, one folder per camera
     save_path: Path             # folder of the scene files
     max_frames: int
 
@@ -107,13 +108,15 @@ class SceneConfig:
         """
         config_path = Path(config_path)
         raw = read_yaml(config_path)
+        if "root_path" in raw:
+            raise CalibrationError("\"root_path\" is now \"images_path\", rename it in the config")
         if not raw.get("calibration_path"):
             raise CalibrationError("\"calibration_path\" is required in the scene config")
 
         calibration_path = config_path.parent / raw["calibration_path"]
         config = cls(
             calibration_path=calibration_path,
-            root_path=config_path.parent / raw["root_path"] if raw.get("root_path") else None,
+            images_path=config_path.parent / raw["images_path"] if raw.get("images_path") else None,
             save_path=config_path.parent / raw["save_path"] if raw.get("save_path") else calibration_path.parent,
             max_frames=int(raw.get("max_frames", 8)),
             tv_pattern=raw.get("tv_pattern", CHARUCO),
@@ -129,6 +132,12 @@ class SceneConfig:
             warn_mm=float(raw.get("warn_mm", 8)),
             fail_mm=float(raw.get("fail_mm", 12)),
         )
+        config._check()
+        return config
+
+    def with_pattern(self, tv_pattern: str) -> SceneConfig:
+        """Return the same config with another pattern on the TVs. Raises CalibrationError if it is not possible."""
+        config = replace(self, tv_pattern=tv_pattern)
         config._check()
         return config
 

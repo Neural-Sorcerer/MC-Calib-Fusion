@@ -23,7 +23,7 @@ ROOT = Path(__file__).parents[1]
 def test_all_configs_can_be_loaded(path: Path) -> None:
     """Every config of the repository is valid, and its paths point to the `data` folder of the repository."""
     config = CalibrationConfig.load(path)
-    assert ROOT / "data" in config.root_path.resolve().parents
+    assert ROOT / "data" in config.images_path.resolve().parents
     assert ROOT / "data" in config.save_path.resolve().parents
 
 
@@ -42,6 +42,12 @@ def test_wrong_config(tmp_path: Path, changes: dict) -> None:
     """Mistakes in a config give a clear error."""
     with pytest.raises(CalibrationError):
         CalibrationConfig.load(make_config(tmp_path, nb_cameras=2, nb_boards=2, **changes))
+
+
+def test_old_name_of_images_path(tmp_path: Path) -> None:
+    """An old config with "root_path" says what to rename."""
+    with pytest.raises(CalibrationError, match="images_path"):
+        CalibrationConfig.load(make_config(tmp_path, nb_cameras=2, nb_boards=2, root_path="images"))
 
 
 @pytest.mark.parametrize(("changes", "expected"), [

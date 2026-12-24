@@ -28,13 +28,14 @@ mc-calib calibrate configs/my_config.yml
 python python_utils/calibration_metrics.py -d data/my_dataset/results
 
 # --- Optional: TVs, wall markers and health check of the cameras ---
-# 5. Create the images to show full screen on the TVs
+# 5. Create the images and show them full screen on the TVs. The second script is only for the GT-LAB, as step 2
 python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
+./data_collection/gt_lab/show_on_tvs.py show
 
 # 6. Collect the images of the TVs and wall markers, nothing moves. Only for the GT-LAB rig, as step 2
 ./data_collection/gt_lab/run_collection.sh out=data/my_dataset/images_tvs_markers
 
-# 7. Find the poses of the TVs and wall markers. The images are read from `root_path` of the config
+# 7. Find the poses of the TVs and wall markers. The images are read from `images_path` of the config
 python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
 
 # 8. Any time later: check on 1-3 new images per camera that no camera moved
@@ -144,7 +145,7 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
 
    ```text
    data/my_dataset/
-   ├── images/                 # root_path in the config
+   ├── images/                 # images_path in the config
    │   ├── cam_0/              # folder name = camera name
    │   │   ├── 00000.png       # same name in all cameras = same time
    │   │   └── 00001.png
@@ -216,7 +217,7 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
    A calibration looks better on its own images, so compare them on a new recording that none of them used:
 
    ```bash
-   # Detect the corners of the new recording: root_path and save_path of this config are its folders
+   # Detect the corners of the new recording: images_path and save_path of this config are its folders
    mc-calib calibrate configs/new_recording.yml
 
    # Measure both calibrations on these corners
@@ -251,16 +252,17 @@ The unit of all distances is the unit of `square_size` in the config.
 
 `mc_calib.scene` is a separate tool for a calibrated rig: it is not used by the calibration and needs no extra packages.
 Its config describes what the TVs show and which markers are on the walls: [configs/2026_12_01_lab_tvs_markers.yml](configs/2026_12_01_lab_tvs_markers.yml),
-and where the images are (`root_path`) and where the results go (`save_path`).
+and where the images are (`images_path`) and where the results go (`save_path`).
 A capture is the same as for the calibration: one folder per camera (`cam_0/00000.png`, ...), a few images of a still scene.
-In the GT-LAB use the same [script](data_collection/gt_lab/README.md) for it.
+In the GT-LAB use the same [script](data_collection/gt_lab/README.md) for it, and [`show_on_tvs.py`](data_collection/gt_lab/README.md#show-the-patterns-on-the-tvs) to show the images on all TVs.
 
 ```bash
-# 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py). The names have the specs:
-#    squares, dictionary and board, for example tv_1_charuco_16x9_5X5_1000_board3.png
+# 1. Images to show full screen on the TVs (ChArUco and checkerboard are the same as checker.py), one folder per pattern:
+#    charuco/, checkerboard/, apriltag/. The names have the specs: squares, dictionary and board,
+#    for example charuco/tv_1_charuco_16x9_5X5_1000_board3.png
 python -m mc_calib.scene create-patterns configs/2026_12_01_lab_tvs_markers.yml -o tv_patterns
 
-# 2. After the calibration: capture the TVs with their boards and the wall markers to root_path, find their poses
+# 2. After the calibration: capture the TVs with their boards and the wall markers to images_path, find their poses
 python -m mc_calib.scene map configs/2026_12_01_lab_tvs_markers.yml
 
 # 3. Any time later: capture 1-3 images per camera, check that no camera moved

@@ -56,7 +56,7 @@ def detect_boards(data: CalibrationData) -> None:
 
 def _detect_in_images(data: CalibrationData) -> None:
     """Detect the boards in the images of all cameras."""
-    camera_dirs = [data.config.root_path / camera.name for camera in data.cameras.values()]
+    camera_dirs = [data.config.images_path / camera.name for camera in data.cameras.values()]
     width = max(len(camera.name) for camera in data.cameras.values())
     for camera, frames in zip(data.cameras.values(), match_frames_by_name(camera_dirs)):
         first_image = _read_image(next(iter(frames.values())))

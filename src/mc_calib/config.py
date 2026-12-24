@@ -84,7 +84,7 @@ class CalibrationConfig:
     intrinsic_sigma_per_camera: list[float]  # -1: free, 0: fixed, > 0: pixels
 
     # Images
-    root_path: Path
+    images_path: Path
     keypoints_path: Path | None
     min_perc_pts: float
     refine_corner: bool
@@ -98,7 +98,6 @@ class CalibrationConfig:
     # Output
     save_path: Path
     camera_params_file_name: str
-    board_poses_file_name: str | None
     save_detection: bool
     save_reprojection: bool
 
@@ -118,6 +117,8 @@ class CalibrationConfig:
         """
         config_path = Path(config_path)
         raw = read_yaml(config_path)
+        if "root_path" in raw:
+            raise CalibrationError("\"root_path\" is now \"images_path\", rename it in the config")
 
         camera_names = raw.get("camera_names") or []
         check_camera_names(camera_names)
@@ -152,19 +153,18 @@ class CalibrationConfig:
             value = raw.get(key)
             return None if value in (None, "", "None") else config_path.parent / value
 
-        root_path = optional_path("root_path")
+        images_path = optional_path("images_path")
         save_path = optional_path("save_path")
-        if root_path is None or save_path is None:
-            raise CalibrationError("\"root_path\" and \"save_path\" are required in the config")
+        if images_path is None or save_path is None:
+            raise CalibrationError("\"images_path\" and \"save_path\" are required in the config")
 
-        board_poses_file_name = raw.get("board_poses_file_name")
         return cls(
             boards=BoardsConfig.from_dict(raw),
             camera_names=camera_names,
             distortion_per_camera=distortion_per_camera,
             cam_params_path=optional_path("cam_params_path"),
             intrinsic_sigma_per_camera=[float(sigma) for sigma in intrinsic_sigma_per_camera],
-            root_path=root_path,
+            images_path=images_path,
             keypoints_path=optional_path("keypoints_path"),
             min_perc_pts=raw.get("min_perc_pts", 0.5),
             refine_corner=bool(raw.get("refine_corner", 1)),
@@ -174,7 +174,6 @@ class CalibrationConfig:
             he_approach=raw.get("he_approach", 0),
             save_path=save_path,
             camera_params_file_name=raw.get("camera_params_file_name") or "calibrated_cameras_data.yml",
-            board_poses_file_name=None if board_poses_file_name in (None, "", "None") else board_poses_file_name,
             save_detection=bool(raw.get("save_detection", 0)),
             save_reprojection=bool(raw.get("save_reprojection", 0)),
         )

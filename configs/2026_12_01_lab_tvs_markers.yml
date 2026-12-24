@@ -5,12 +5,12 @@
 ######################################## Input and output ######################################
 # Paths are relative to the folder of this config
 calibration_path: "../data/2026_12_01_lab/results/calibrated_cameras_data.yml"  # the calibrated cameras, from `mc_calib calibrate`
-root_path: "../data/2026_12_01_lab/images_tvs_markers/charuco/"  # `map`: images of the TVs and markers, one folder per camera (cam_0/00000.png, ...)
+images_path: "../data/2026_12_01_lab/images_tvs_markers/charuco/"  # `map`: images of the TVs and markers, one folder per camera (cam_0/00000.png, ...)
 save_path: "../data/2026_12_01_lab/results"     # `map` writes the scene files here, `check` reads them from here
 max_frames: 8                                   # images used per camera, spread over the capture
 
 ######################################## TVs ###################################################
-tv_pattern: "charuco"           # what the TVs show: charuco | checkerboard | apriltag
+tv_pattern: "charuco"           # what the TVs show: charuco | checkerboard | apriltag  (16x9, 9x5, 7x4)
 num_square_width: 16
 num_square_height: 9
 charuco_dictionary: "DICT_5X5_1000"             # the same boards as checker.py
@@ -18,8 +18,6 @@ charuco_marker_ratio: 0.75                      # marker side / square side
 apriltag_dictionary: "DICT_APRILTAG_36h11"      # 144 tags per board, see `create-patterns`
 
 # Names and left / right as seen by a person facing the TVs (the same as tv_camera_setup of Gaze-Inference-Demo).
-# board: which board the TV shows, ids of board k: (k - 1) * 72 ... k * 72 - 1. Run checker.py with --board <board>
-# The boards below are as recorded in data/2026_12_01_lab/images_tvs_markers (2026-12-01): tv_1 shows board 3, tv_2 board 1, tv_3 board 2
 tv_x_order: "decreasing"       # checkerboard only: cam_0 faces the viewers, so its x falls from tv_1 (left) to tv_3
 tvs:
    - name: "tv_1"

@@ -51,7 +51,7 @@ def make_config(folder: Path, nb_cameras: int, nb_boards: int, **changes) -> Pat
         "camera_names": [f"cam_{i}" for i in range(nb_cameras)],
         "distortion_model": 0,
         "resolution_x": 600, "resolution_y": 600,
-        "root_path": "images", "cam_params_path": "None", "fix_intrinsic": 0,
+        "images_path": "images", "cam_params_path": "None", "fix_intrinsic": 0,
         "keypoints_path": "corners.yml",
         "min_perc_pts": 0.5, "refine_corner": 1,
         "ransac_threshold": 10, "number_iterations": 1000,

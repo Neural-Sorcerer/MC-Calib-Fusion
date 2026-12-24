@@ -139,8 +139,7 @@ class Calibration:
         save_cameras(self.data, folder / self.config.camera_params_file_name)
         save_objects(self.data, self.details_path / "calibrated_objects_data.yml")
         save_object_poses(self.data, self.details_path / "calibrated_objects_pose_data.yml")
-        if self.config.board_poses_file_name is not None:
-            save_board_poses(self.data, self.details_path / self.config.board_poses_file_name)
+        save_board_poses(self.data, self.details_path / "calibrated_boards_poses_data.yml")
         if self.config.save_detection:
             save_detection_images(self.data, folder / "Detection")
         if self.config.save_reprojection:

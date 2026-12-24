@@ -18,7 +18,7 @@ PARAMETERS
   view=web    for work over ssh: the grid as a page on http://127.0.0.1:8090 of this PC (reach it with ssh -L)
   tile=WxH    size of one tile in the grid (default 640x480, web 320x240 = less data)
 
-OUTPUT  <session>/                                 the layout mc-calib reads: use this folder as root_path
+OUTPUT  <session>/                                 the layout mc-calib reads: use this folder as images_path
   cam_<N>/00000.png                                card camera N = /dev/videoN, full size, 8-bit BGR
   tof_<serial>/00000.png                           Helios intensity, 8-bit grey (99th percentile = white)
   tof_<serial>/00000_xyz.npy                       Helios x, y, z in mm, float32 480x640x3 (no depth: z = 10000)

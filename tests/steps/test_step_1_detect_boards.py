@@ -31,11 +31,11 @@ def test_corner_positions(tmp_path: Path, refine_corner: int, tolerance: float) 
         tmp_path, nb_cameras=1, nb_boards=2, refine_corner=refine_corner, keypoints_path="None",
     ))
     data = CalibrationData.from_config(config)
-    (config.root_path / "cam_0").mkdir()
+    (config.images_path / "cam_0").mkdir()
     for board in data.boards.values():
         image = board.charuco.generateImage((6 * SQUARE, 6 * SQUARE), marginSize=0)
         image = cv2.copyMakeBorder(image, BORDER, BORDER, BORDER, BORDER, cv2.BORDER_CONSTANT, value=255)
-        cv2.imwrite(str(config.root_path / "cam_0" / f"{board.board_id}.png"), cv2.GaussianBlur(image, (0, 0), 1))
+        cv2.imwrite(str(config.images_path / "cam_0" / f"{board.board_id}.png"), cv2.GaussianBlur(image, (0, 0), 1))
 
     detect_boards(data)
 

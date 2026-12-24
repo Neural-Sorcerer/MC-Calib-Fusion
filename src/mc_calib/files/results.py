@@ -73,7 +73,7 @@ def load_keypoints(data: CalibrationData, path: Path) -> None:
             detections["pts_2d"], detections["charuco_idxs"],
         ):
             # The dataset could be moved, so take only the name of the image
-            image_path = data.config.root_path / camera.name / Path(image_path).name
+            image_path = data.config.images_path / camera.name / Path(image_path).name
             points_2d = np.array(points, dtype=float).reshape(-1, 2)
             data.observations.append(BoardObservation(
                 camera.camera_id, frame_id, board_id, points_2d, np.array(corner_ids, dtype=int), image_path

@@ -16,7 +16,7 @@ Run from the root of the repository, with the lights on:
 | TVs and wall markers (`map`) | `./data_collection/gt_lab/run_collection.sh out=data/my_dataset/images_tvs_markers` | A few, nothing moves, the TVs show their patterns                         |
 | Health check (`check`)       | `./data_collection/gt_lab/run_collection.sh`                                        | 1-3, nothing moves                                                        |
 
-Then use the folder as `root_path` of the config, or give it to `check`. A camera left out with `skip=` has no folder: remove it from
+Then use the folder as `images_path` of the config, or give it to `check`. A camera left out with `skip=` has no folder: remove it from
 `camera_names` and from the `..._per_camera` lists of the calibration config. `map` and `check` need no change.
 
 ## Options
@@ -30,6 +30,29 @@ Then use the folder as `root_path` of the config, or give it to `check`. A camer
 
 - Start without `sudo`; both capture cards must already be initialised in trigger mode 3.
 - `Space` = shot. `q` / `Esc` = finish (with `view=web`: `Ctrl+C` in the terminal).
+
+## Show the patterns on the TVs
+
+`show_on_tvs.py` shows the images of `create-patterns` full screen on all three TVs at once. Start it on the server, also over ssh:
+
+```bash
+./data_collection/gt_lab/show_on_tvs.py show       # starts with ChArUco
+./data_collection/gt_lab/show_on_tvs.py close      # closes everything, also from another terminal
+```
+
+While `show` runs, change the pattern in its terminal:
+
+| Key             | On the TVs                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| `1` / `2` / `3` | ChArUco / checkerboard / AprilTag                                                                               |
+| `t`             | Test frame: the red line must be visible on all 4 sides, else the TV cuts the image. Turn off its overscan then |
+| `q`             | Closes everything                                                                                               |
+
+- TV-1 is on the laptop `dx1` (over ssh), TV-2 and TV-3 are on the server. Both desktops must be **unlocked**.
+- All TVs are set to 1920x1080 at 100 % scale. At the end the old resolution, scale and position come back.
+- 🟢 means that a screenshot was compared with the image and every pixel is the same. If one TV fails, all are closed.
+- Start `run_collection.sh` in a second terminal. If the first one is lost, the images stay until `close`.
+- `map` looks for the pattern in `tv_pattern` of its config: it must be the one that was on the TVs.
 
 ## How it works
 
