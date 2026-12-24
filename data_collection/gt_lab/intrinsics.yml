@@ -1,0 +1,31 @@
+%YAML:1.0
+
+# Which calibration belongs to which camera, for python_utils/make_initial_intrinsics.py
+# Relative paths are relative to the folder of this file
+
+# Sessions of Intrinsics-Studio: session_<time>_<serial>/<any folder>/calibration.xml
+sessions_path: "../../../Intrinsics-Studio/outputs/calibration_images"
+
+# Serial = end of the session name, the newest calibrated session is used
+# "*.yml" = no XML for this camera, take it from this file, where it has the same name
+cameras:
+   cam_0: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"           # OMS H140M-H-05270523
+   cam_1: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"           # OMS H140M-H-06190504
+   cam_2: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"           # OMS H140M-H-06190501
+   cam_3: "H70P-I07116504"          # SN2-70, calibration of one camera is used for all three
+   cam_4: "H70P-I07116504"
+   cam_5: "H70P-I07116504"
+   cam_6: "H190XA-I07130812"        # SH3-190
+   cam_7: "H190XA-I07130813"        # SH3-190
+   cam_8: "H130YA-H12066663"        # SG5-130, calibration of one camera is used for all six
+   cam_9: "H130YA-H12066663"
+   cam_10: "H130YA-H12066663"
+   cam_11: "H130YA-H12066663"
+   cam_12: "H130YA-H12066663"
+   cam_13: "H130YA-H12066663"
+   cam_14: "DMS-I07116530"          # DMS-55
+   tof_261401244: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"   # Helios, factory intrinsics
+   tof_262300127: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"
+   tof_262300128: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"
+   tof_262300131: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"
+   tof_262300134: "../../data/2026_12_01_lab/initial_params/calibrated_cameras_data_initial.yml"

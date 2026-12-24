@@ -172,6 +172,15 @@ Names of the poses say what they do: `camera_from_board` moves a point from the 
    Copy a config from `configs/` to `configs/my_config.yml` and edit it, each parameter is explained there.
    Relative paths are relative to **the folder of the config**. Measure `square_size` on the printed board: if it is wrong, all distances are wrong, and no check below can see it.
 
+   With `cam_params_path: "None"` the intrinsics are found from the same images. You can also calibrate each camera alone first, with my other repository [Intrinsics-Studio](https://github.com/Neural-Sorcerer/Intrinsics-Studio):
+   it has a GUI, supports perspective and fisheye cameras, and helps to collect good images. Then collect all its `calibration.xml` to one file for `cam_params_path`.
+   Write first in [`intrinsics.yml`](data_collection/gt_lab/intrinsics.yml) which serial is which camera:
+
+   ```bash
+   python python_utils/make_initial_intrinsics.py data_collection/gt_lab/intrinsics.yml \
+       -o data/my_dataset/initial_params/calibrated_cameras_data_initial.yml
+   ```
+
 4. **Run the calibration**
 
    ```bash
